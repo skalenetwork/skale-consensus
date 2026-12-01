@@ -218,7 +218,9 @@ ptr< OracleResponseMessage > OracleServerAgent::doEndpointRequestResponse(
 
     string response;
 
-    auto status = curlHttp( endpointUri, _requestSpec->isPost(), postString, response );
+    // log the spec URI, never endpointUri: for eth:// requests endpointUri is the private geth URL
+    auto status = curlHttp(
+        endpointUri, _requestSpec->getUri(), _requestSpec->isPost(), postString, response );
 
     ptr< OracleResult > oracleResult = nullptr;
 
@@ -247,8 +249,8 @@ ptr< OracleResponseMessage > OracleServerAgent::doEndpointRequestResponse(
 }
 
 
-uint64_t OracleServerAgent::curlHttp(
-    const string& _uri, bool _isPost, string& _postString, string& _result ) {
+uint64_t OracleServerAgent::curlHttp( const string& _uri, const string& _uriToLog, bool _isPost,
+    string& _postString, string& _result ) {
     uint64_t status = ORACLE_UNKNOWN_ERROR;
     CURL* curl;
     CURLcode res;
@@ -284,7 +286,7 @@ uint64_t OracleServerAgent::curlHttp(
     res = curl_easy_perform( curl );
 
     if ( res != CURLE_OK ) {
-        CONS_LOG( err, "Curl easy perform failed for url: " << _uri
+        CONS_LOG( err, "Curl easy perform failed for url: " << _uriToLog
                                                        << " with error code:" + to_string( res ) );
         status = ORACLE_COULD_NOT_CONNECT_TO_ENDPOINT;
     } else {
