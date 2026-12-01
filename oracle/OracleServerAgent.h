@@ -76,8 +76,10 @@ public:
 
     static void workerThreadItemSendLoop( OracleServerAgent* _agent );
 
-    static uint64_t curlHttp(
-        const string& _uri, bool _isPost, string& _postString, string& _result );
+    // _uriToLog is what failure logs print instead of _uri, so a private endpoint
+    // (the geth URL behind eth://) never reaches the logs
+    static uint64_t curlHttp( const string& _uri, const string& _uriToLog, bool _isPost,
+        string& _postString, string& _result );
 
     static ptr< vector< ptr< string > > > extractResults(
         string& _response, vector< string >& _jsps );
