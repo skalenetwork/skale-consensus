@@ -32,7 +32,10 @@
 #include "crypto/MockupSignature.h"
 #include "datastructures/BlockProposal.h"
 #include "datastructures/DAProof.h"
+#include "datastructures/MyBlockProposal.h"
+#include "datastructures/TransactionList.h"
 #include "db/DAProofDB.h"
+#include "headers/SubmitDAProofRequestHeader.h"
 #include "db/TEDecryptionDB.h"
 #include "node/NodeInfo.h"
 #include "tests/TestUtils.h"
@@ -446,6 +449,41 @@ CATCH_TEST_CASE(
     CATCH_REQUIRE( sharesUsed == 4 );
     CATCH_REQUIRE( keys->totalDecryptedCiphertextsCount() ==
                    proposal->getTransactionCiphertexts()->totalCiphertextCount() );
+}
+
+// A DA proof takes its epoch from the proposal, and the DA proof request sent to
+// peers carries that epoch.
+CATCH_TEST_CASE( "DA proof carries the proposal epoch", "[bite][da-proof][epoch]" ) {
+    ConsensusEngine engine( 0, 100000000 );
+    TempDbDir tempDb( engine );
+    auto [chain, node] = make4NodeFixture( engine );
+
+    auto cryptoManager = make_shared<CryptoManager>( *chain );
+    chain->bootstrap( 0, MODERN_TIME + 1, 0 );
+
+    // A non-zero epoch that a zero or leftover value is very unlikely to match.
+    const epoch_id epoch( 0x0102030405060708ULL );
+    const auto timeStamp = std::max<uint64_t>(
+        static_cast<uint64_t>( std::time( nullptr ) ), static_cast<uint64_t>( MODERN_TIME + 1 ) );
+    auto txs = make_shared<vector<ptr<Transaction>>>();
+    auto proposal = MyBlockProposal::createMyProposal( *chain, block_id( 1 ), epoch,
+        chain->getSchainIndex(), make_shared<TransactionList>( txs ), u256( 0x1234 ), timeStamp,
+        1, cryptoManager );
+    CATCH_REQUIRE( proposal->getEpochID() == epoch );
+
+    ptr<ThresholdSignature> daSig = make_shared<MockupSignature>(
+        proposal->getHash().toHex(), proposal->getBlockID(), 4, 3 );
+    auto daProof = make_shared<DAProof>( proposal, daSig );
+
+    CATCH_REQUIRE( static_cast<uint64_t>( daProof->getEpochId() ) ==
+                   static_cast<uint64_t>( epoch ) );
+
+    // Same header that BlockProposalClientAgent::sendDAProof writes to the socket.
+    SubmitDAProofRequestHeader header(
+        *chain, daProof, daProof->getBlockId(), daProof->getEpochId() );
+    nlohmann::json request;
+    header.addFields( request );
+    CATCH_REQUIRE( request.at( "epochID" ).get<uint64_t>() == static_cast<uint64_t>( epoch ) );
 }
 
 #endif

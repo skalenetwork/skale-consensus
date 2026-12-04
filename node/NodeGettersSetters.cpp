@@ -406,11 +406,12 @@ uint64_t Node::getTEDecryptionDBSize() const {
 }
 
 uint64_t Node::getCurrentEpochId() const {
-    return epochId;
+    return epochId.load();
 }
 
 void Node::setEpochId( uint64_t _epochId ) {
-    epochId = _epochId;
+    CONS_LOG( info, "Epoch id set to " << _epochId << ", was " << epochId.load() );
+    epochId.store( _epochId );
 }
 #endif
 
