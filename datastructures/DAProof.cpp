@@ -39,6 +39,9 @@ DAProof::DAProof(
     this->thresholdSig = _thresholdSignature;
     this->schainID = _proposal->getSchainID();
     this->blockID = _proposal->getBlockID();
+#ifdef BITE
+    this->epochID = _proposal->getEpochID();
+#endif
     this->proposerIndex = _proposal->getProposerIndex();
     this->proposerNodeID = _proposal->getProposerNodeID();
     this->hash = _proposal->getHash();
