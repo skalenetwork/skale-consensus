@@ -154,5 +154,6 @@ unitTest(
 
 
 fullConsensusTest("onenode", consensustExecutive, "[consensus-basic]")
+fullConsensusTest("three_out_of_four", consensustExecutive, "[consensus-split-vote]")
 fullConsensusTest("twonodes", consensustExecutive, "[consensus-basic]")
 fullConsensusTest("fournodes", consensustExecutive, "[consensus-basic]")

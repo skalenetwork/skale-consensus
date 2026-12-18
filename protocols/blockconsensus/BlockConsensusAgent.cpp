@@ -138,6 +138,10 @@ void BlockConsensusAgent::startConsensusProposal(
 
             x = bin_consensus_value( _proposal->getProposalValue( schain_index( i ) ) ? 1 : 0 );
 
+            // test hook: node 1 votes 0 for proposer 2, as if its DA proof came too late
+            if ( i == 2 && getSchain()->getSchainIndex() == 1 && getenv( "SPLIT_VOTE_TEST" ) )
+                x = bin_consensus_value( 0 );
+
             propose( x, schain_index( i ), _blockID
 #ifdef BITE
             , getSchain()->getNode()->getCurrentEpochId()

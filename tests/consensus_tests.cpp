@@ -10,6 +10,15 @@ CATCH_TEST_CASE_METHOD( StartFromScratch, "Run basic consensus", "[consensus-bas
     CATCH_SUCCEED();
 }
 
+// meant for test/three_out_of_four, where exactly 2t + 1 nodes are alive
+CATCH_TEST_CASE_METHOD(
+    StartFromScratch, "Decide blocks after split votes", "[consensus-split-vote][end-to-end]" ) {
+    setenv( "SPLIT_VOTE_TEST", "1", 1 );
+    basicRun();
+    unsetenv( "SPLIT_VOTE_TEST" );
+    CATCH_SUCCEED();
+}
+
 CATCH_TEST_CASE_METHOD(
     DontCleanup, "Run basic consensus without cleanup", "[consensus-basic-no-cleanup][end-to-end]" ) {
     basicRun();
