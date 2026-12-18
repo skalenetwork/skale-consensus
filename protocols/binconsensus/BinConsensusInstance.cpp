@@ -149,19 +149,9 @@ void BinConsensusInstance::processNetworkMessageImpl( const ptr< NetworkMessageE
             return;
         }
 
-        if ( m->getRound() == getCurrentRound() ) {
-            // Decision lottery has not yet been done for this round.
+        // Decision lottery has not yet been done for this round.
+        if ( m->getRound() == getCurrentRound() )
             proceedWithDecisionLotteryIfAUXTwoThird( m->getRound() );
-
-            // a next-round BVB vote may have arrived before this round's AUX quorum
-            if ( decided() ) {
-                bin_consensus_round nextRound = getCurrentRound() + 1;
-                if ( getBVBVoteCount( bin_consensus_value( true ), nextRound ) > 0 ||
-                     getBVBVoteCount( bin_consensus_value( false ), nextRound ) > 0 ) {
-                    ifAlreadyDecidedSendDelayedEstimateForNextRound( nextRound );
-                }
-            }
-        }
     }
 }
 
@@ -481,6 +471,11 @@ void BinConsensusInstance::proceedWithDecisionLotteryIfAUXTwoThird( bin_consensu
     if ( decided() ) {
         // bin consensus has been decided. The only thing that
         // consensus will do after it has been decided is send the decided value in the next round.
+        bin_consensus_round nextRound = getCurrentRound() + 1;
+        if ( getBVBVoteCount( bin_consensus_value( true ), nextRound ) > 0 ||
+             getBVBVoteCount( bin_consensus_value( false ), nextRound ) > 0 ) {
+            ifAlreadyDecidedSendDelayedEstimateForNextRound( nextRound );
+        }
         return;
     }
 
@@ -599,11 +594,6 @@ void BinConsensusInstance::proceedWithNextRound( bin_consensus_value _value ) {
     bvbSelfVote( m->getRound(), m->getValue() );
 
     addToBinValuesIfTwoThirds( m );
-
-    // votes for this round may have arrived before this node entered it
-    if ( getCurrentRound() == m->getRound() ) {
-        proceedWithDecisionLotteryIfAUXTwoThird( getCurrentRound() );
-    }
 }
 
 void BinConsensusInstance::printHistory() {
