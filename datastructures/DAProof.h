@@ -49,7 +49,7 @@ protected:
     block_id blockID;
 
 #ifdef BITE
-    epoch_id epochID;
+    epoch_id epochID = 0;
 #endif
 
     schain_index proposerIndex;
