@@ -77,6 +77,7 @@
 #include "ConsensusEdDSASigShare.h"
 #include "bls/BLSPrivateKeyShare.h"
 #include "bls/BLSPublicKeyShare.h"
+#include "bls/BLSSignature.h"
 #include "datastructures/CommittedBlock.h"
 #include "monitoring/LivelinessMonitor.h"
 #include "node/Node.h"
@@ -996,6 +997,41 @@ void CryptoManager::verifyThresholdSig(
 }
 
 
+// X:Y of _point in plain decimal, followed by the hint computed from _hash
+static string blsSigStringWithComputedHint(
+    const libBLS::algebra::G1Point &_point, const BLAKE3Hash &_hash) {
+    // same computation a signer does in BLSPrivateKeyShare::sign
+    auto [hashedPoint, counter] = libBLS::algebra::hashToG1withHint(_hash.getHash());
+    auto hint = hashedPoint.getY().toString(libBLS::algebra::Base::DEC) + ":" + counter;
+
+    // the signer counts are not part of the text form
+    return libBLS::BLSSignature(_point, hint, 1, 1).toString();
+}
+
+string CryptoManager::canonicalBlsSigString(const string &_sig, const BLAKE3Hash &_hash) {
+    // mockup signatures have no separators
+    if (_sig.find(':') == string::npos) {
+        return _sig;
+    }
+
+    return blsSigStringWithComputedHint(libBLS::BLSSignature(_sig, 1, 1).getSig(), _hash);
+}
+
+string CryptoManager::canonicalBlsSigString(
+    const ptr<ThresholdSignature> &_sig, const BLAKE3Hash &_hash) {
+    CHECK_ARGUMENT(_sig);
+
+    auto blsSig = dynamic_pointer_cast<ConsensusBLSSignature>(_sig);
+
+    // mockup signatures are stored as they are
+    if (!blsSig) {
+        return _sig->toString();
+    }
+
+    return blsSigStringWithComputedHint(blsSig->getBlsSig()->getSig(), _hash);
+}
+
+
 // Verify threshold sig share using the current set of BLS keys.
 // Since threshold sig shares are glued for the current block
 // historic keys are not needed in this case.
@@ -1051,7 +1087,7 @@ void CryptoManager::verifyBlsSigShare(libBLS::BLSSigShare& _sigShare, BLAKE3Hash
 
     try {
         CHECK_STATE(blsPublicKeySharesMapByIndex.size() == getSchain()->getNodeCount());
-        CHECK_STATE(blsPublicKeySharesMapByIndex.count( _sigShare.getSignerIndex() > 0 ));
+        CHECK_STATE(blsPublicKeySharesMapByIndex.count( _sigShare.getSignerIndex() ) > 0);
 
 
         auto& pubKeyShare = blsPublicKeySharesMapByIndex.at( _sigShare.getSignerIndex() );
@@ -1354,8 +1390,8 @@ void CryptoManager::generateSSLClientCertAndKey(string &_fullPathToDir) {
     std::generate_n(std::back_inserter(random_string), 10,
                     [&]() { return VALID_CHARS[distribution(generator)]; });
     int res = system(
-        ("/usr/bin/openssl req -new -sha256 -nodes -out " + _fullPathToDir +
-         "/csr  -newkey rsa:2048 -keyout " + _fullPathToDir + "/key -subj /CN=" + random_string)
+        ("/usr/bin/openssl req -new -sha256 -nodes -out '" + _fullPathToDir +
+         "/csr' -newkey rsa:2048 -keyout '" + _fullPathToDir + "/key' -subj /CN=" + random_string)
         .data());
     CHECK_STATE(res == 0);
     string str, csr;
@@ -1365,6 +1401,7 @@ void CryptoManager::generateSSLClientCertAndKey(string &_fullPathToDir) {
         csr.append(str);
         csr.append("\n");
     }
+    CHECK_STATE(!csr.empty());
 
     jsonrpc::HttpClient client("http://localhost:1027");
     StubClient c(client, jsonrpc::JSONRPC_CLIENT_V2);
@@ -1385,9 +1422,12 @@ void CryptoManager::generateSSLClientCertAndKey(string &_fullPathToDir) {
     JSONFactory::checkSGXStatus(result);
 
     string signedCert = JSONFactory::getString(result, "cert");
+    CHECK_STATE(!signedCert.empty());
     ofstream outFile;
     outFile.open(_fullPathToDir + "/cert");
     outFile << signedCert;
+    outFile.close();
+    CHECK_STATE(outFile.good());
 }
 
 
