@@ -220,12 +220,15 @@ def main():
     if args.mode in ("e2e", "all"):
         with sgx_simulator(args.sgx_timeout, args.external_sgx):
             run_catch_tests(
-                binary, "[end-to-end]~[performance]~[legacy]~[consensus-basic]", "E2E tests"
+                binary,
+                "[end-to-end]~[performance]~[legacy]~[consensus-basic]~[consensus-split-vote]",
+                "E2E tests",
             )
             for configuration in ("onenode", "twonodes", "fournodes"):
                 fullConsensusTest(
                     configuration, binary, "[consensus-basic]~[legacy]~[performance]"
                 )
+            fullConsensusTest("three_out_of_four", binary, "[consensus-split-vote]")
     if args.mode == "performance":
         run_catch_tests(binary, "[performance]~[legacy]", "Performance tests")
 
