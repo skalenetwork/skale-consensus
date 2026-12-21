@@ -161,8 +161,6 @@ void BlockConsensusAgent::processChildMessageImpl( const ptr< InternalMessageEnv
     reportConsensusAndDecideIfNeeded( msg );
 }
 
-atomic< uint64_t > BlockConsensusAgent::splitVotesForTest{ 0 };
-
 void BlockConsensusAgent::propose(
     bin_consensus_value _proposal, schain_index _index, block_id _id
 #ifdef BITE
@@ -172,14 +170,6 @@ void BlockConsensusAgent::propose(
     ) {
     try {
         CHECK_ARGUMENT( ( uint64_t ) _index > 0 );
-
-        // test hook: node 1 votes 0 for proposer 2, as if its DA proof came too late
-        if ( _proposal && _index == 2 && getSchain()->getSchainIndex() == 1 &&
-             getenv( "SPLIT_VOTE_TEST" ) ) {
-            splitVotesForTest++;
-            _proposal = bin_consensus_value( 0 );
-        }
-
         auto key = make_shared< ProtocolKey >( _id,
 #ifdef BITE
                 _epochID,

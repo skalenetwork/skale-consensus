@@ -32,7 +32,6 @@ class Schain;
 class BooleanProposalVector;
 class BlockSignBroadcastMessage;
 class CryptoManager;
-class ConsensusEngineTestAccess;
 
 
 #include "thirdparty/lrucache.hpp"
@@ -40,7 +39,6 @@ class ConsensusEngineTestAccess;
 
 class BlockConsensusAgent : public ProtocolInstance {
     friend class BinConsensusInstance;
-    friend class ConsensusEngineTestAccess;
 
     recursive_mutex m;
 
@@ -70,8 +68,6 @@ class BlockConsensusAgent : public ProtocolInstance {
 
 
     void startConsensusProposal( block_id _blockID, const ptr< BooleanProposalVector >& _proposal );
-
-    static atomic< uint64_t > splitVotesForTest;
 
     void processBlockSignMessage( const ptr< BlockSignBroadcastMessage >& _message );
 
