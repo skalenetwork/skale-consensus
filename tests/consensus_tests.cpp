@@ -4,7 +4,6 @@
 
 #include "thirdparty/catch.hpp"
 #include "Consensust.h"
-#include "protocols/blockconsensus/BlockConsensusAgent.h"
 #include "tests/e2e/E2ETestHelper.h"
 
 #include <cstdlib>
@@ -19,16 +18,6 @@ CATCH_TEST_CASE_METHOD( StartFromScratch, "Run basic consensus", "[consensus-bas
         callerBlockSize ? callerBlockSize : LOAD_TEST_TRANSACTIONS_PER_BLOCK );
     basicRun();
     CATCH_SUCCEED();
-}
-
-// meant for test/three_out_of_four, where exactly 2t + 1 nodes are alive
-CATCH_TEST_CASE_METHOD(
-    StartFromScratch, "Decide blocks after split votes", "[consensus-split-vote][end-to-end]" ) {
-    auto splitVotesBefore = BlockConsensusAgent::getSplitVotesForTest();
-    setenv( "SPLIT_VOTE_TEST", "1", 1 );
-    basicRun();
-    unsetenv( "SPLIT_VOTE_TEST" );
-    CATCH_REQUIRE( BlockConsensusAgent::getSplitVotesForTest() > splitVotesBefore );
 }
 
 CATCH_TEST_CASE_METHOD(

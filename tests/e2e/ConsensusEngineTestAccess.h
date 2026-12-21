@@ -5,6 +5,7 @@
 #include "db/BlockDB.h"
 #include "blockproposal/pusher/BlockProposalClientAgent.h"
 #include "datastructures/BlockProposal.h"
+#include "protocols/blockconsensus/BlockConsensusAgent.h"
 #include <algorithm>
 #include <initializer_list>
 #include <limits>
@@ -159,6 +160,10 @@ public:
         CHECK_STATE( schain->blockProposalClient );
         AbstractClientAgent& client = *schain->blockProposalClient;
         client.sendItem( proposal, dstIndex );
+    }
+
+    static uint64_t getSplitVoteCount() {
+        return BlockConsensusAgent::splitVotesForTest;
     }
 
 #ifdef BITE

@@ -120,7 +120,8 @@ void BlockConsensusAgent::startConsensusProposal(
             // for optimized block consensus, we only propose and initiated binary consensus
             // for the last block winner
             auto lastWinner = getSchain()->getOptimizerAgent()->getPreviousWinner( _blockID );
-            auto x = vote( _proposal, lastWinner );
+            auto x =
+                bin_consensus_value(_proposal->getProposalValue(schain_index(lastWinner)) ? 1 : 0);
             propose(x, lastWinner, _blockID
 #ifdef BITE
                 , getSchain()->getNode()->getCurrentEpochId()
@@ -135,7 +136,7 @@ void BlockConsensusAgent::startConsensusProposal(
 
             bin_consensus_value x;
 
-            x = vote( _proposal, schain_index( i ) );
+            x = bin_consensus_value( _proposal->getProposalValue( schain_index( i ) ) ? 1 : 0 );
 
             propose( x, schain_index( i ), _blockID
 #ifdef BITE
@@ -152,27 +153,6 @@ void BlockConsensusAgent::startConsensusProposal(
 }
 
 
-bin_consensus_value BlockConsensusAgent::vote(
-    const ptr< BooleanProposalVector >& _proposal, schain_index _proposerIndex ) {
-    auto value = _proposal->getProposalValue( _proposerIndex );
-
-    // test hook: node 1 votes 0 for proposer 2, as if its DA proof came too late
-    if ( value && _proposerIndex == 2 && getSchain()->getSchainIndex() == 1 &&
-         getenv( "SPLIT_VOTE_TEST" ) ) {
-        splitVotesForTest++;
-        value = false;
-    }
-
-    return bin_consensus_value( value ? 1 : 0 );
-}
-
-uint64_t BlockConsensusAgent::getSplitVotesForTest() {
-    return splitVotesForTest;
-}
-
-atomic< uint64_t > BlockConsensusAgent::splitVotesForTest{ 0 };
-
-
 void BlockConsensusAgent::processChildMessageImpl( const ptr< InternalMessageEnvelope >& _me ) {
     CHECK_ARGUMENT( _me );
 
@@ -180,6 +160,8 @@ void BlockConsensusAgent::processChildMessageImpl( const ptr< InternalMessageEnv
 
     reportConsensusAndDecideIfNeeded( msg );
 }
+
+atomic< uint64_t > BlockConsensusAgent::splitVotesForTest{ 0 };
 
 void BlockConsensusAgent::propose(
     bin_consensus_value _proposal, schain_index _index, block_id _id
@@ -190,6 +172,14 @@ void BlockConsensusAgent::propose(
     ) {
     try {
         CHECK_ARGUMENT( ( uint64_t ) _index > 0 );
+
+        // test hook: node 1 votes 0 for proposer 2, as if its DA proof came too late
+        if ( _proposal && _index == 2 && getSchain()->getSchainIndex() == 1 &&
+             getenv( "SPLIT_VOTE_TEST" ) ) {
+            splitVotesForTest++;
+            _proposal = bin_consensus_value( 0 );
+        }
+
         auto key = make_shared< ProtocolKey >( _id,
 #ifdef BITE
                 _epochID,
