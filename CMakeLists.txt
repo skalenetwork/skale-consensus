@@ -336,6 +336,7 @@ file(GLOB_RECURSE COMMON_TEST_SOURCES
         "tests/e2e/RestartBootstrapTests.cpp"
         "tests/e2e/harness/ConsensusProcessTests.cpp"
         "tests/e2e/network/*.cpp"
+        "tests/e2e/consensus/*.cpp"
 )
 
 set(TEST_SOURCES ${COMMON_TEST_SOURCES})
