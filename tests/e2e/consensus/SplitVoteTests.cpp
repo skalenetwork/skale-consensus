@@ -29,9 +29,7 @@ CATCH_TEST_CASE( "Decide a block after a split vote", "[end-to-end][consensus-sp
         true, string( CONSENSUS_TEST_SOURCE_ROOT ) + "/test/three_out_of_four" );
     E2ETestUtils::ScopedTestEnvVar monitoringInterval( "monitoringIntervalMs", "5" );
 
-    ConsensusEngine* engine = nullptr;
-    E2ETestUtils::ScopedEngineShutdown shutdown( engine );
-    E2EHelper::startEngine( engine, 0 );
+    auto engine = E2EHelper::startEngine();
 
     auto& ids = engine->getNodeIDs();
     vector< node_id > nodeIds( ids.begin(), ids.end() );
