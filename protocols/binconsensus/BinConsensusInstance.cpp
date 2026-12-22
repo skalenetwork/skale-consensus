@@ -275,6 +275,18 @@ bool BinConsensusInstance::bvbVoteCore(
     }
 }
 
+void BinConsensusInstance::bvbSelfVote( bin_consensus_round _r, bin_consensus_value _v ) {
+    addBVSelfVoteToHistory( _r, _v );
+
+    auto index = getSchain()->getSchainIndex();
+
+    getSchain()->getNode()->getConsensusStateDB()->writeBVBVote(
+        getBlockID(), getBlockProposerIndex(), _r, index, _v );
+
+    // a duplicate is fine: the vote is already counted
+    bvbVoteCore( _r, _v, index );
+}
+
 
 [[nodiscard]] bool BinConsensusInstance::auxVote( const ptr< MessageEnvelope >& _me ) {
     try {
@@ -403,18 +415,22 @@ void BinConsensusInstance::addToBinValuesIfTwoThirds( const ptr< BVBroadcastMess
 
 void BinConsensusInstance::networkBroadcastValueIfThird( const ptr< BVBroadcastMessage >& _m ) {
     if ( isThirdVote( _m ) ) {
-        // Section 3.2 (02)(03)(04) BVB value has been received from 2 t + 1 nodes. Broadcast it
+        // Section 3.2 (02)(03)(04) BVB value has been received from t + 1 nodes. Broadcast it
         // if it has not yet been broadcast
-        networkBroadcastValue( _m );
+        if ( networkBroadcastValue( _m ) ) {
+            // own broadcasts are not delivered back, so count this node's echo here
+            bvbSelfVote( _m->getRound(), _m->getValue() );
+        }
     }
 }
 
-void BinConsensusInstance::networkBroadcastValue( const ptr< BVBroadcastMessage >& _m ) {
+// returns false if the value has already been broadcast
+bool BinConsensusInstance::networkBroadcastValue( const ptr< BVBroadcastMessage >& _m ) {
     auto v = _m->getValue();
     auto r = _m->getRound();
 
     if ( broadcastValues[r].count( v ) > 0 )
-        return;
+        return false;
 
     auto newMsg = make_shared< BVBroadcastMessage >( _m->getBlockID(),
 #ifdef BITE
@@ -427,6 +443,8 @@ void BinConsensusInstance::networkBroadcastValue( const ptr< BVBroadcastMessage 
     getSchain()->getNode()->getNetwork()->broadcastMessage( newMsg );
 
     broadcastValues[r].insert( bin_consensus_value( v == 1 ) );
+
+    return true;
 }
 
 
@@ -453,6 +471,11 @@ void BinConsensusInstance::proceedWithDecisionLotteryIfAUXTwoThird( bin_consensu
     if ( decided() ) {
         // bin consensus has been decided. The only thing that
         // consensus will do after it has been decided is send the decided value in the next round.
+        bin_consensus_round nextRound = getCurrentRound() + 1;
+        if ( getBVBVoteCount( bin_consensus_value( true ), nextRound ) > 0 ||
+             getBVBVoteCount( bin_consensus_value( false ), nextRound ) > 0 ) {
+            ifAlreadyDecidedSendDelayedEstimateForNextRound( nextRound );
+        }
         return;
     }
 
@@ -566,16 +589,9 @@ void BinConsensusInstance::proceedWithNextRound( bin_consensus_value _value ) {
     getBlockProposerIndex(),
         getCurrentRound(), _value, Time::getCurrentTimeMs(), *this );
 
-    ptr< MessageEnvelope > me =
-        make_shared< MessageEnvelope >( ORIGIN_NETWORK, m, getSchain()->getSchainIndex() );
-
     networkBroadcastValue( m );
 
-    addBVSelfVoteToHistory( m->getRound(), m->getValue() );
-    if ( !bvbVote( me ) ) {
-        // duplicate vote
-        return;
-    }
+    bvbSelfVote( m->getRound(), m->getValue() );
 
     addToBinValuesIfTwoThirds( m );
 }

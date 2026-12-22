@@ -2216,6 +2216,7 @@ then
         then
             mkdir libcryptopp
             git clone http://github.com/weidai11/cryptopp.git libcryptopp
+            git -C libcryptopp checkout a0156e22fa567099de09778cc7a0a16019db0941
             echo -e "${COLOR_INFO}configuring it${COLOR_DOTS}...${COLOR_RESET}"
         fi
         cd "$SOURCES_ROOT"/libcryptopp
@@ -2332,6 +2333,7 @@ then
             then
                 echo -e "${COLOR_INFO}getting it from git${COLOR_DOTS}...${COLOR_RESET}"
                 git clone https://github.com/jedisct1/libsodium.git --recursive
+                git -C libsodium checkout 1.0.22-RELEASE
                 echo -e "${COLOR_INFO}archiving it${COLOR_DOTS}...${COLOR_RESET}"
                 tar -czf libsodium-from-git.tar.gz ./libsodium
             else
@@ -2396,7 +2398,6 @@ if [ "$WITH_BLAKE3" = "yes" ]; then
       if [ ! -f "blake3-from-git.tar.gz" ]; then
         echo -e "${COLOR_INFO}getting it from git${COLOR_DOTS}...${COLOR_RESET}"
         git clone https://github.com/BLAKE3-team/BLAKE3.git
-        git -C BLAKE3 checkout a31e519869d5751370f50c39a99340660ee95bf7
         echo -e "${COLOR_INFO}archiving it${COLOR_DOTS}...${COLOR_RESET}"
         tar -czf blake3-from-git.tar.gz ./BLAKE3
       else
@@ -2406,7 +2407,7 @@ if [ "$WITH_BLAKE3" = "yes" ]; then
       echo -e "${COLOR_INFO}configuring it${COLOR_DOTS}...${COLOR_RESET}"
       cd BLAKE3/c
       git fetch
-      git checkout master
+      git checkout 1.8.9
       if [ "$ARCH" = "x86_or_x64" ]; then
         BLAKE_DEBUG_OPTION=""
         if [ "$DEBUG" = "1" ]; then

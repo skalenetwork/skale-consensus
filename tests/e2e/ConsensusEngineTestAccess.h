@@ -5,6 +5,7 @@
 #include "db/BlockDB.h"
 #include "blockproposal/pusher/BlockProposalClientAgent.h"
 #include "datastructures/BlockProposal.h"
+#include "monitoring/TimeoutAgent.h"
 #include <algorithm>
 #include <initializer_list>
 #include <limits>
@@ -159,6 +160,13 @@ public:
         CHECK_STATE( schain->blockProposalClient );
         AbstractClientAgent& client = *schain->blockProposalClient;
         client.sendItem( proposal, dstIndex );
+    }
+
+    static void forceEarlyTimeout( const ConsensusEngine& e, node_id node ) {
+        auto schain = getNode( e, node )->getSchain();
+        CHECK_STATE( schain );
+        CHECK_STATE( schain->timeoutAgent );
+        schain->timeoutAgent->forceEarlyTimeout();
     }
 
 #ifdef BITE
