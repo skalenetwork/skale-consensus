@@ -68,7 +68,7 @@ CATCH_TEST_CASE( "BiteCommittedBlockSerializer serialize and deserialize", "[bit
     ptr< vector< uint8_t > > serialized = nullptr;
     CATCH_REQUIRE_NOTHROW(
         serialized = BiteCommittedBlockSerializer::serializeTransactionsAndCompleteSerialization(
-            *header, *txList, *aesKeys ) );
+            header->serializeToString(), *txList, *aesKeys ) );
 
     CATCH_REQUIRE( serialized != nullptr );
     CATCH_REQUIRE( serialized->size() > 0 );
@@ -182,7 +182,7 @@ CATCH_TEST_CASE(
 
     // Serialize
     auto serialized = BiteCommittedBlockSerializer::serializeTransactionsAndCompleteSerialization(
-        *header, *txList, *aesKeys );
+        header->serializeToString(), *txList, *aesKeys );
     CATCH_REQUIRE( serialized != nullptr );
 
     // Sanity check
@@ -252,7 +252,7 @@ CATCH_TEST_CASE(
 
     // 1. Test Serialization
     auto serialized = BiteCommittedBlockSerializer::serializeTransactionsAndCompleteSerialization(
-        *header, *txList, *aesKeys );
+        header->serializeToString(), *txList, *aesKeys );
     CATCH_REQUIRE( serialized != nullptr );
     CATCH_REQUIRE( serialized->size() > 0 );
 
@@ -320,7 +320,7 @@ CATCH_TEST_CASE(
 
     // 1. Test Serialization
     auto serialized = BiteCommittedBlockSerializer::serializeTransactionsAndCompleteSerialization(
-        *header, *txList, *aesKeys );
+        header->serializeToString(), *txList, *aesKeys );
     CATCH_REQUIRE( serialized != nullptr );
     CATCH_REQUIRE( serialized->size() > 0 );
 

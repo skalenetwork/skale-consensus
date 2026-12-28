@@ -143,6 +143,8 @@ BlockProposalHeader::BlockProposalHeader( nlohmann::json& _json ) : BasicHeader(
     setComplete();
 }
 
+BlockProposalHeader::BlockProposalHeader() : BasicHeader( Header::BLOCK ) {}
+
 ptr< vector< uint64_t > > BlockProposalHeader::getTransactionSizes() {
     return transactionSizes;
 }

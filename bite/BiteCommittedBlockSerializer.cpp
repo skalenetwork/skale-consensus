@@ -2,6 +2,7 @@
 #include "Log.h"
 #include "crypto/DecryptedAESKeyList.h"
 #include "bite/BiteManager.h"
+#include "chains/Schain.h"
 #include "crypto/CryptoManager.h"
 
 #include "flatb/FlatBufferRequest.h"
@@ -10,7 +11,7 @@
 #include "headers/BlockProposalHeader.h"
 #include "bite/serde/BiteAESKeySerializer.h"
 #include "exceptions/ParsingException.h"
-#include "network/Buffer.h"
+#include "headers/BlockHeaderEncoding.h"
 #include "datastructures/Transaction.h"
 #include "datastructures/TransactionList.h"
 #include "headers/CommittedBlockHeader.h"
@@ -18,19 +19,11 @@
 
 
 ptr<std::vector<uint8_t> > BiteCommittedBlockSerializer::serializeTransactionsAndCompleteSerialization(
-    BasicHeader& _blockHeader, const TransactionList& transactionList,
+    std::string_view _header, const TransactionList& transactionList,
     const DecryptedAESKeyList& _decryptedAesKeyList) {
     static_assert(BITE_AES_KEY_LEN == 32, "FlatBuffer AesKey requires 32-byte AES keys");
 
-
-    auto buf = _blockHeader.toBuffer();
-    CHECK_STATE(buf);
-
-    auto *rawHeaderBuf = buf->getBuf()->data();
-    auto headerSize = buf->getCounter();
-
-    CHECK_STATE(rawHeaderBuf[sizeof(uint64_t)] == '{');
-    CHECK_STATE(rawHeaderBuf[headerSize - 1] == '}');
+    CHECK_STATE(BlockHeaderEncoding::encodingOf(_header) != HeaderEncoding::Unknown);
 
 
     // Preallocate ~1MB (tune as needed)
@@ -49,10 +42,8 @@ ptr<std::vector<uint8_t> > BiteCommittedBlockSerializer::serializeTransactionsAn
         transactionsVec.emplace_back(skale_fb::CreateTransaction(builder, txData));
     }
 
-    // Serialize block header buffer directly. It starts with uint64_t size and then
-    // includes the actual header. We do not need the size
     auto headerOffset = builder.CreateVector(
-        buf->getBuf()->data() + sizeof(uint64_t), buf->getCounter() - sizeof(uint64_t));
+        reinterpret_cast<const uint8_t *>(_header.data()), _header.size());
     auto transactionsOffset = builder.CreateVector(transactionsVec);
 
 
@@ -114,7 +105,8 @@ ptr<CommittedBlock> BiteCommittedBlockSerializer::deserialize(const ptr<vector<u
         CHECK_STATE(blockHeader);
     } catch (...) {
         throw_with_nested(ParsingException(
-            "Could not parse committed block header: \n" + string(headerView), __CLASS_NAME__));
+            "Could not parse committed block header: \n" +
+            BlockHeaderEncoding::toPrintable(headerView), __CLASS_NAME__));
     }
 
 
@@ -177,7 +169,16 @@ ptr<CommittedBlock> BiteCommittedBlockSerializer::deserialize(const ptr<vector<u
         throw_with_nested(InvalidStateException("Could not make block", __CLASS_NAME__));
     }
 
-    block->setCachedSerializedBlock(_serializedBlock);
+    auto schain = _cryptoManager->getSchain();
+    auto expectedEncoding =
+        schain ? schain->headerEncodingFor(blockHeader->getTimeStamp()) : HeaderEncoding::Json;
+    block->setExpectedHeaderEncoding(expectedEncoding);
+
+    // Keep the received bytes only if their header is already in that encoding.
+    // Otherwise serialize() builds them again.
+    if (BlockHeaderEncoding::encodingOf(headerView) == expectedEncoding) {
+        block->setCachedSerializedBlock(_serializedBlock);
+    }
 
     CHECK_STATE(block);
 

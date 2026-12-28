@@ -27,7 +27,6 @@
 #include "crypto/DecryptedAESKeyList.h"
 #include "crypto/CryptoManager.h"
 #include "crypto/ThresholdSignature.h"
-#include "thirdparty/json.hpp"
 #include "chains/Schain.h"
 #include "crypto/BLAKE3Hash.h"
 #ifdef BITE
@@ -38,6 +37,7 @@
 #include "exceptions/InvalidStateException.h"
 #include "exceptions/ParsingException.h"
 #include "headers/BlockProposalHeader.h"
+#include "headers/BlockHeaderEncoding.h"
 #include "headers/CommittedBlockHeader.h"
 
 #include "CommittedBlock.h"
@@ -148,7 +148,8 @@ void CommittedBlock::serializedSanityCheck(const ptr<vector<uint8_t> > &_seriali
     return BiteCommittedBlockSerializer::serializedSanityCheck(_serializedBlock);
 #endif
     CHECK_ARGUMENT(_serializedBlock);
-    CHECK_ARGUMENT(_serializedBlock->at( sizeof( uint64_t ) ) == '{');
+    CHECK_ARGUMENT(BlockHeaderEncoding::encodingOfFirstByte( _serializedBlock->at( sizeof( uint64_t ) ) ) !=
+                   HeaderEncoding::Unknown);
     CHECK_ARGUMENT(_serializedBlock->back() == '>');
 };
 
@@ -193,10 +194,6 @@ ptr<CommittedBlock> CommittedBlock::createRandomSample(const ptr<CryptoManager> 
 }
 
 
-ptr<BasicHeader> CommittedBlock::createBlockHeader() {
-    return make_shared<CommittedBlockHeader>(*this);
-}
-
 string CommittedBlock::getThresholdSig() const {
     CHECK_STATE(!thresholdSig.empty());
     return thresholdSig;
@@ -239,7 +236,8 @@ ptr<CommittedBlock> CommittedBlock::deserialize(const ptr<vector<uint8_t> > &_se
         throw;
     } catch (...) {
         throw_with_nested(ParsingException(
-            "Could not parse committed block header: \n" + headerStr, __CLASS_NAME__));
+            "Could not parse committed block header: \n" +
+            BlockHeaderEncoding::toPrintable(headerStr), __CLASS_NAME__));
     }
 
 
@@ -280,6 +278,10 @@ ptr<CommittedBlock> CommittedBlock::deserialize(const ptr<vector<uint8_t> > &_se
 
     CHECK_STATE( block );
 
+    auto schain = _manager->getSchain();
+    block->setExpectedHeaderEncoding(
+        schain ? schain->headerEncodingFor( blockHeader->getTimeStamp() ) : HeaderEncoding::Json );
+
     if ( !_verifySig ) {
         return block;
     }
@@ -319,14 +321,7 @@ ptr<CommittedBlock> CommittedBlock::deserialize(const ptr<vector<uint8_t> > &_se
 }
 
 ptr<CommittedBlockHeader> CommittedBlock::parseBlockHeader(const string_view &_header) {
-    CHECK_ARGUMENT(!_header.empty());
-    CHECK_ARGUMENT(_header.size() > 2);
-    CHECK_ARGUMENT2(_header.front() == '{', "Block header does not start with {");
-    CHECK_ARGUMENT2(_header.back() == '}', "Block header does not end with }");
-
-    auto js = nlohmann::json::parse(_header.data(), _header.data() + _header.size());
-
-    return make_shared< CommittedBlockHeader >( js );
+    return BlockHeaderEncoding::parseCommitted(_header);
 }
 
 
@@ -375,22 +370,45 @@ ptr<vector<uint8_t> > CommittedBlock::serialize() {
     if (cachedSerializedBlock)
         return cachedSerializedBlock;
 
-    auto blockHeader = createBlockHeader();
-
-    CHECK_STATE(blockHeader);
+    string header = serializeHeader();
 
 #ifdef BITE
     CHECK_STATE(transactionList);
     CHECK_STATE(decryptedAesKeyList);
     cachedSerializedBlock = BiteCommittedBlockSerializer::serializeTransactionsAndCompleteSerialization(
-        *blockHeader, *transactionList, *decryptedAesKeyList);
+        header, *transactionList, *decryptedAesKeyList);
 #else
-    cachedSerializedBlock = serializeTransactionsAndCompleteSerialization(blockHeader);
+    cachedSerializedBlock = joinHeaderAndTransactions(header);
 #endif
 
     CHECK_STATE(cachedSerializedBlock);
 
     return cachedSerializedBlock;
+}
+
+string CommittedBlock::serializeHeader() {
+    CommittedBlockHeader header( *this );
+
+    if ( expectedHeaderEncoding == HeaderEncoding::BinaryV1 ) {
+        auto binary = BlockHeaderEncoding::encodeBinary( header );
+        if ( binary ) {
+            return string( binary->begin(), binary->end() );
+        }
+
+        // No binary form: a signature came in an unusual text format, or the header
+        // is over the limits of the layout. Expected only for mock signatures.
+        CONS_LOG( warn, "Block " + to_string( ( uint64_t ) getBlockID() ) + " from proposer " +
+                            to_string( ( uint64_t ) getProposerIndex() ) +
+                            " has no binary header form, written with a JSON header" );
+    }
+
+    return header.serializeToString();
+}
+
+void CommittedBlock::setExpectedHeaderEncoding( HeaderEncoding _encoding ) {
+    CHECK_ARGUMENT( _encoding != HeaderEncoding::Unknown );
+    LOCK(m)
+    expectedHeaderEncoding = _encoding;
 }
 
 void CommittedBlock::verifyBlockSig(ptr<CryptoManager> _cryptoManager) {

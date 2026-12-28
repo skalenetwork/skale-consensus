@@ -29,8 +29,11 @@ class NodeInfo;
 class BlockProposal;
 class Schain;
 class CommittedBlock;
+class BinaryBlockHeaderV1;
 
 class BlockProposalHeader : public BasicHeader {
+    friend class BinaryBlockHeaderV1;
+
     schain_id schainID{};
     schain_index proposerIndex{};
     node_id proposerNodeID{};
@@ -44,6 +47,10 @@ class BlockProposalHeader : public BasicHeader {
     uint64_t timeStamp = 0;
     uint32_t timeStampMs = 0;
     u256 stateRoot = 0;
+
+protected:
+    // An empty header, for BinaryBlockHeaderV1 to fill in.
+    BlockProposalHeader();
 
 public:
     u256 getStateRoot();

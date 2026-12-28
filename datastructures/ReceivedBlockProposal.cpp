@@ -58,7 +58,7 @@ const epoch_id& _epochID,
 #endif
     0,
           make_shared< TransactionList >( make_shared< vector< ptr< Transaction > > >() ),
-          _stateRoot, _timeStamp, _timeStampMs, "EMPTY", ptr< CryptoManager >() ) {
+          _stateRoot, _timeStamp, _timeStampMs, NO_SIGNATURE, ptr< CryptoManager >() ) {
     totalObjects++;
 }
 

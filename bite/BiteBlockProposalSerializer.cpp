@@ -6,6 +6,7 @@
 #include "flatb/block_proposal_generated.h"
 #include "headers/BlockProposalHeader.h"
 #include "exceptions/ParsingException.h"
+#include "headers/BlockHeaderEncoding.h"
 #include "network/Buffer.h"
 #include "datastructures/Transaction.h"
 #include "datastructures/TransactionList.h"
@@ -85,7 +86,8 @@ ptr< BlockProposal > BiteBlockProposalSerializer::deserialize(
         CHECK_STATE( blockHeader );
     } catch ( ... ) {
         throw_with_nested(
-            ParsingException( "Could not parse block header:\n " + string(headerView), __CLASS_NAME__ ) );
+            ParsingException( "Could not parse block header:\n " + BlockHeaderEncoding::toPrintable( headerView ),
+                __CLASS_NAME__ ) );
     }
 
 

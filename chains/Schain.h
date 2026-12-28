@@ -30,6 +30,7 @@
 #include "boost/lockfree/queue.hpp"
 #include "jsonrpccpp/server/connectors/httpserver.h"
 #include "datastructures/TimeStamp.h"
+#include "headers/HeaderEncoding.h"
 
 #ifdef BITE
 #include "bite/BiteManager.h"
@@ -216,6 +217,7 @@ class Schain : public Agent {
     uint64_t verifyDaSigsPatchTimestamp = 0;
     uint64_t fastConsensusPatchTimestamp = 0;
     uint64_t verifyBlsSyncPatchTimestamp = 0;
+    uint64_t binaryBlockHeaderPatchTimestamp = 0;
 #ifdef BITE
     uint64_t bite2PatchTimestamp = 0;
 #endif
@@ -504,6 +506,13 @@ public:
     bool verifyDASigsPatch( uint64_t _blockTimeStampSec );
 
     bool verifyBlsSyncPatch( uint64_t _blockTimeStampSec );
+
+    // true if the patch is set and the timestamp is at or after it.
+    bool binaryBlockHeaderPatch( uint64_t _blockTimeStampSec ) const;
+
+    // Returns the encoding in which this node stores the header of a committed
+    // block with this timestamp.
+    HeaderEncoding headerEncodingFor( uint64_t _blockTimeStampSec ) const;
 
 #ifdef BITE
     bool bite2Patch( uint64_t _blockTimeStampSec );

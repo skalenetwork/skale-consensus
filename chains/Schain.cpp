@@ -527,6 +527,16 @@ bool Schain::verifyBlsSyncPatch(uint64_t
 #endif
 }
 
+bool Schain::binaryBlockHeaderPatch( uint64_t _blockTimeStampSec ) const {
+    return binaryBlockHeaderPatchTimestamp != 0 &&
+           _blockTimeStampSec >= binaryBlockHeaderPatchTimestamp;
+}
+
+HeaderEncoding Schain::headerEncodingFor( uint64_t _blockTimeStampSec ) const {
+    return binaryBlockHeaderPatch( _blockTimeStampSec ) ? HeaderEncoding::BinaryV1 :
+                                                          HeaderEncoding::Json;
+}
+
 #ifdef BITE
 bool Schain::bite2Patch(uint64_t _blockTimeStampSec) {
     return bite2PatchTimestamp != 0 && _blockTimeStampSec >= bite2PatchTimestamp;
@@ -622,6 +632,8 @@ void Schain::blockCommitArrived(block_id _committedBlockID, schain_index _propos
             , _aesKeyList, _decryptedTransactions
 #endif
                 );
+        newCommittedBlock->setExpectedHeaderEncoding(
+            headerEncodingFor( newCommittedBlock->getTimeStampS() ) );
 
         CHECK_STATE(getLastCommittedBlockTimeStamp() < newCommittedBlock->getTimeStamp());
 
@@ -1973,6 +1985,7 @@ void Schain::setTimeStampValuesFromConfig() {
     SET_TIMESTAMP_FROM_CONFIG(verifyDaSigsPatchTimestamp)
     SET_TIMESTAMP_FROM_CONFIG(fastConsensusPatchTimestamp)
     SET_TIMESTAMP_FROM_CONFIG(verifyBlsSyncPatchTimestamp)
+    SET_TIMESTAMP_FROM_CONFIG(binaryBlockHeaderPatchTimestamp)
 #ifdef BITE
     SET_TIMESTAMP_FROM_CONFIG(bite2PatchTimestamp)
     // Backward compatibility for configs using legacy key casing.
