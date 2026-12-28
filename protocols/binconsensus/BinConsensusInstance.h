@@ -121,7 +121,7 @@ class  BinConsensusInstance : public ProtocolInstance {
 
     void networkBroadcastValueIfThird( const ptr< BVBroadcastMessage >& _m );
 
-    void networkBroadcastValue( const ptr< BVBroadcastMessage >& _m );
+    bool networkBroadcastValue( const ptr< BVBroadcastMessage >& _m );
 
     void setProposal( bin_consensus_round _r, bin_consensus_value _v );
 
@@ -131,6 +131,8 @@ class  BinConsensusInstance : public ProtocolInstance {
     void addToBinValuesIfTwoThirds( const ptr< BVBroadcastMessage >& _m );
 
     bool bvbVote( const ptr< MessageEnvelope >& _me );
+
+    void bvbSelfVote( bin_consensus_round _r, bin_consensus_value _v );
 
     bool auxVote( const ptr< MessageEnvelope >& _me );
 
