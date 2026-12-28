@@ -332,6 +332,9 @@ void Node::initParamsFromConfig() {
         patchTimestamps["verifyBlsSyncPatchTimestamp"] =
             getParamUint64( "verifyBlsSyncPatchTimestamp",
                 getExistingPatchTs( "verifyBlsSyncPatchTimestamp" ) );
+        patchTimestamps["binaryBlockHeaderPatchTimestamp"] =
+            getParamUint64( "binaryBlockHeaderPatchTimestamp",
+                getExistingPatchTs( "binaryBlockHeaderPatchTimestamp" ) );
 #ifdef BITE
         auto bite2PatchTs =
             getParamUint64( "bite2PatchTimestamp",

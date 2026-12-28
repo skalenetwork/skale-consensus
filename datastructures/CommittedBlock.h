@@ -34,6 +34,7 @@ class BiteManager;
 
 
 #include "BlockProposal.h"
+#include "headers/HeaderEncoding.h"
 
 class Schain;
 class BlockProposalHeader;
@@ -68,15 +69,25 @@ public:
 
 private:
     ptr< vector< uint8_t > > cachedSerializedBlock = nullptr;
+
+    // The header encoding serialize() writes, from Schain::headerEncodingFor().
+    // A header that has no binary form is still written as JSON.
+    HeaderEncoding expectedHeaderEncoding = HeaderEncoding::Json;
+
+    // the header bytes serialize() writes
+    string serializeHeader();
+
 public:
     void setCachedSerializedBlock( const ptr< vector< uint8_t > >& cachedSerializedBlock );
+
+    // Has no effect once the block has its serialized bytes: after serialize(),
+    // or if it kept the bytes it was received in.
+    void setExpectedHeaderEncoding( HeaderEncoding _encoding );
 
 private:
     // tsafe
 
     bool isLegacy();
-
-    ptr< BasicHeader > createBlockHeader();
 
 protected:
 

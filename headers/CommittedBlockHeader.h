@@ -27,12 +27,17 @@
 #include "BlockProposalHeader.h"
 
 class CommittedBlockHeader : public BlockProposalHeader {
+    friend class BinaryBlockHeaderV1;
+
 #ifdef BITE
     // only required to be present after bite2 patch timestamp
     std::optional<string> reencryptionThresholdSig;
 #endif
     string thresholdSig;
     string daSig;
+
+    // An empty header, for BinaryBlockHeaderV1 to fill in.
+    CommittedBlockHeader() = default;
 
 public:
     CommittedBlockHeader( CommittedBlock& block );

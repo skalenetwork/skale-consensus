@@ -333,6 +333,7 @@ file(GLOB_RECURSE COMMON_TEST_SOURCES
         "tests/unit/utils/*.cpp"
         "tests/consensus_tests.cpp"
         "tests/sgx_tests.cpp"
+        "tests/e2e/BinaryBlockHeaderSwitchTests.cpp"
         "tests/e2e/RestartBootstrapTests.cpp"
         "tests/e2e/harness/ConsensusProcessTests.cpp"
         "tests/e2e/network/*.cpp"

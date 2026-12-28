@@ -62,6 +62,11 @@ class TransactionCiphertextsMap;
 
 
 class BlockProposal : public SendableItem {
+public:
+    // what a default block (a block without a proposer) has as its signature
+    static constexpr const char* NO_SIGNATURE = "EMPTY";
+
+private:
     uint64_t creationTime;
 
     ptr<BlockProposalRequestHeader> cachedProposalRequestHeader = nullptr; // tsafe
@@ -97,6 +102,12 @@ protected:
 
     ptr<vector<uint8_t> > serializeTransactionsAndCompleteSerialization(
         ptr<BasicHeader> _blockHeader);
+
+#ifndef BITE
+    // The non-BITE format of proposals and committed blocks:
+    // [8-byte header length][header]<transactions>
+    ptr<vector<uint8_t> > joinHeaderAndTransactions(const string &_header);
+#endif
 
     static ptr<TransactionList> deserializeTransactions(
         const ptr<BlockProposalHeader> &_header, const string &_headerString,

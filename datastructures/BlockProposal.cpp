@@ -42,10 +42,10 @@
 #endif
 #include "crypto/BLAKE3Hash.h"
 #include "crypto/CryptoManager.h"
-#include "network/Buffer.h"
 #include "node/ConsensusEngine.h"
 #include "exceptions/ExitRequestedException.h"
 #include "headers/BlockProposalHeader.h"
+#include "headers/BlockHeaderEncoding.h"
 #include "chains/Schain.h"
 #include "pendingqueue/PendingTransactionsAgent.h"
 #include "datastructures/BlockProposalFragment.h"
@@ -341,45 +341,35 @@ ptr<vector<uint8_t> > BlockProposal::serializeTransactionsAndCompleteSerializati
     ptr<BasicHeader> _blockHeader) {
 #ifdef BITE
     return BiteBlockProposalSerializer::serializeTransactionsAndCompleteSerialization(_blockHeader, transactionList);
-#endif
-
+#else
     CHECK_STATE(_blockHeader)
-    auto block = make_shared<vector<uint8_t> >();
+    return joinHeaderAndTransactions(_blockHeader->serializeToString());
+#endif
+}
 
-    auto buf = _blockHeader->toBuffer();
-
-    CHECK_STATE(buf);
-    CHECK_STATE(buf->getBuf()->at( sizeof( uint64_t ) ) == '{');
-    CHECK_STATE(buf->getBuf()->at( buf->getCounter() - 1 ) == '}');
-
-
-    block->insert(
-        block->end(), buf->getBuf()->begin(), buf->getBuf()->begin() + buf->getCounter());
-
+#ifndef BITE
+ptr<vector<uint8_t> > BlockProposal::joinHeaderAndTransactions(const string &_header) {
+    CHECK_STATE(BlockHeaderEncoding::encodingOf(_header) != HeaderEncoding::Unknown);
+    CHECK_STATE(sizeof(uint64_t) + _header.size() <= MAX_BUFFER_SIZE);
     CHECK_STATE(transactionList);
 
     auto serializedList = transactionList->serialize(true);
 
     CHECK_STATE(serializedList);
-
     CHECK_STATE(serializedList->front() == '<');
     CHECK_STATE(serializedList->back() == '>');
 
+    uint64_t headerLen = _header.size();
+    auto headerLenBytes = reinterpret_cast<const uint8_t *>(&headerLen);
 
+    auto block = make_shared<vector<uint8_t> >();
+    block->reserve(sizeof(headerLen) + _header.size() + serializedList->size());
+    block->insert(block->end(), headerLenBytes, headerLenBytes + sizeof(headerLen));
+    block->insert(block->end(), _header.begin(), _header.end());
     block->insert(block->end(), serializedList->begin(), serializedList->end());
-
-    if (transactionList->size() == 0) {
-        CHECK_STATE(block->size() == buf->getCounter() + 2);
-    }
-
-    CHECK_STATE(block);
-
-    CHECK_STATE(block->at( sizeof( uint64_t ) ) == '{');
-    CHECK_STATE(block->back() == '>');
-
-
     return block;
 }
+#endif
 
 
 ptr<BlockProposal> BlockProposal::makeFromNetworkSerialized(
@@ -431,7 +421,8 @@ ptr<BlockProposal> BlockProposal::deserialize(
         throw;
     } catch (...) {
         throw_with_nested(
-            ParsingException("Could not parse block header: \n" + headerStr, __CLASS_NAME__));
+            ParsingException("Could not parse block header: \n" +
+                             BlockHeaderEncoding::toPrintable(headerStr), __CLASS_NAME__));
     }
 
     auto list = deserializeTransactions(blockHeader, headerStr, _serializedProposal);
@@ -561,7 +552,8 @@ ptr<TransactionList> BlockProposal::deserializeTransactions(
         CHECK_STATE(list);
     } catch (...) {
         throw_with_nested(ParsingException(
-            "Could not parse transactions after header. Header: \n" + _headerString +
+            "Could not parse transactions after header. Header: \n" +
+            BlockHeaderEncoding::toPrintable(_headerString) +
             " Transactions size:" + to_string(_serializedBlock->size()),
             __CLASS_NAME__));
     }
@@ -596,24 +588,22 @@ string BlockProposal::extractHeader(const ptr<vector<uint8_t> > &_serializedBloc
     CHECK_STATE(headerSize <= MAX_BUFFER_SIZE);
 
     CHECK_STATE(_serializedBlock->at( headerSize + sizeof( headerSize ) ) == '<');
-    CHECK_STATE(_serializedBlock->at( sizeof( headerSize ) ) == '{');
     CHECK_STATE(_serializedBlock->back() == '>');
 
     string header(headerSize, ' ');
 
-    in.read((char *) header.c_str(), headerSize); /* Flawfinder: ignore */
+    in.read(header.data(), headerSize); /* Flawfinder: ignore */
+
+    // also used for committed blocks, so the header may be binary
+    CHECK_STATE(BlockHeaderEncoding::encodingOf(header) != HeaderEncoding::Unknown);
 
     return header;
 }
 
 
 ptr<BlockProposalHeader> BlockProposal::parseBlockHeader(const string_view &_header) {
-    CHECK_ARGUMENT(!_header.empty());
-    CHECK_ARGUMENT(_header.size() > 2);
-    CHECK_ARGUMENT2(_header.front() == '{', "Block header does not start with {");
-    CHECK_ARGUMENT2(_header.back() == '}', "Block header does not end with }");
-
-    auto js = nlohmann::json::parse(_header.data(), _header.data() + _header.size());
+    // proposals are always JSON
+    auto js = BlockHeaderEncoding::parseJson(_header);
 
     return make_shared<BlockProposalHeader>(js);
 }
