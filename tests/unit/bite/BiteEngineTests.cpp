@@ -89,7 +89,8 @@ ptr<BiteCiphertext> makeInvalidSemanticCiphertext(uint64_t epoch) {
         {0x1, 0x2, 0x3}, 
         std::vector<uint8_t>(ADDRESS_SIZE, 0xBB));
 
-    auto ciphertext = libBLS::ThresholdEncryption::encrypt(payload, libBLS::TEPublicKey::random());
+    auto ciphertext = libBLS::ThresholdEncryption::encrypt(
+        payload, libBLS::TEPublicKey::random(), libBLS::EncryptMetaData(libBLS::EncryptionVersion::V0));
     ciphertext.keys[0].U = libBLS::algebra::G2Point::random(); // invalidate the ciphertext
 
     auto biteEncodedData = BiteCodec::encodeEpochedBiteData(
@@ -115,10 +116,10 @@ libBLS::AES256Key runThresholdEncryptionAndCombineShares(
     for (size_t i = 0; i < threshold; ++i) {
         auto share = libBLS::ThresholdEncryption::partialDecrypt(
             cipheredKey, keys.secretKeys[i]);
-        decryptSet.addDecryptShare(share);
+        decryptSet.addValidatedDecryptShare(share);
     }
 
-    return libBLS::ThresholdEncryption::combineShares(cipheredKey, decryptSet);
+    return libBLS::ThresholdEncryption::combineValidatedShares(cipheredKey, decryptSet);
 }
 
 DecryptedAESKeys getDecryptedAESKeysForTransaction(
@@ -196,7 +197,7 @@ ptr<AESKeyDecryptionShareList> makeConsensusShareList(
     for (auto&& [txIdx, txCts] : txCiphertexts) {
         auto shares = std::make_shared<AESKeyDecryptionShares>();
         for (auto& encKey : txCts->getCiphertexts()) {
-            auto cipheredKey = libBLS::CipheredKey::fromBytes(encKey.data(), validate);
+            auto cipheredKey = libBLS::CipheredKey::fromBytes(encKey.data(), encKey.getVersion(), validate);
             auto teShare = libBLS::ThresholdEncryption::partialDecrypt(
                 cipheredKey,
                 keySet.secretKeys[static_cast<size_t>(decryptorIdx - 1)]
@@ -908,6 +909,57 @@ CATCH_TEST_CASE("BiteEngine mergeAESKeys combines shares into AES keys (mock)", 
     CATCH_REQUIRE(aesKeys->getKeys(1));
 }
 
+CATCH_TEST_CASE("BiteEngine mergeAESKeys returns keys that decrypt the ciphertexts", "[bite][engine][merge][decrypt]") {
+    const block_id blockId = 21;
+    const size_t required = 2;
+    const size_t total = 3;
+    const uint64_t epoch = 5;
+    BiteEngine engine = makeEngine(true, BiteConfig{required, total});
+    // current committee, and the other committee of a ciphertext made for two of them
+    auto keySet = generateKeys(required, total);
+    auto otherKeySet = generateKeys(required, total);
+
+    const std::vector<std::vector<uint8_t>> messages = {
+        std::vector<uint8_t>(16, 0x11), std::vector<uint8_t>(40, 0x22), std::vector<uint8_t>(64, 0x33)};
+
+    auto encrypt = [&](const std::vector<uint8_t>& message, const std::vector<libBLS::TEPublicKey>& publicKeys,
+                       uint64_t encryptedForEpoch) {
+        auto encrypted = libBLS::ThresholdEncryption::encrypt(
+            message, publicKeys, libBLS::EncryptMetaData(libBLS::EncryptionVersion::V0));
+        auto serialized = std::make_shared<std::vector<uint8_t>>(
+            BiteCodec::encodeEpochedBiteData(encrypted.toBytes(), encryptedForEpoch));
+        return std::make_shared<BiteCiphertext>(serialized, epoch);
+    };
+
+    // one key, then two keys where the first or the second one is for the current committee
+    std::vector<ptr<BiteCiphertext>> ciphertexts = {
+        encrypt(messages[0], {keySet.commonPublic}, epoch),
+        encrypt(messages[1], {keySet.commonPublic, otherKeySet.commonPublic}, epoch),
+        encrypt(messages[2], {otherKeySet.commonPublic, keySet.commonPublic}, epoch - 1)};
+
+    TransactionCiphertextsMap txCiphertexts;
+    for (size_t i = 0; i < ciphertexts.size(); ++i) {
+        txCiphertexts.emplace(i, std::make_shared<TransactionCiphertexts>(ciphertexts[i]));
+    }
+
+    std::map<schain_index, std::shared_ptr<AESKeyDecryptionShareList>> shareMap;
+    shareMap.emplace(1, makeConsensusShareList(blockId, 1, txCiphertexts, keySet));
+    shareMap.emplace(2, makeConsensusShareList(blockId, 2, txCiphertexts, keySet));
+
+    BiteRuntimeContext ctx{epoch, nullptr};
+    auto aesKeys = engine.mergeAESKeys(blockId, txCiphertexts, shareMap, keySet.publicKeys, ctx);
+    CATCH_REQUIRE(aesKeys);
+
+    BiteCore core;
+    core.doRealCrypto = true;
+    for (size_t i = 0; i < ciphertexts.size(); ++i) {
+        auto keys = aesKeys->getKeys(i);
+        CATCH_REQUIRE(keys);
+        CATCH_REQUIRE(keys->size() == 1);
+        CATCH_REQUIRE(BiteCodec::decryptCiphertext(*ciphertexts[i], keys->at(0).getAesKey(), core) == messages[i]);
+    }
+}
+
 CATCH_TEST_CASE("BiteEngine mergeAESKeys throws if not enough share sets", "[bite][engine][merge][error]") {
     const block_id blockId = 22;
     const size_t required = 2;
@@ -1414,7 +1466,7 @@ CATCH_TEST_CASE(
 
     // 5. Explicitly assert that semantic batch validation against the ciphertext and public key REJECTS it
     const auto& encKeyBytes = txCiphertexts.at(0)->getCiphertexts().at(0);
-    auto cipheredKey = libBLS::CipheredKey::fromBytes(encKeyBytes.data(), true);
+    auto cipheredKey = libBLS::CipheredKey::fromBytes(encKeyBytes.data(), encKeyBytes.getVersion(), true);
     std::vector<libBLS::CipheredKey> cipheredKeys{cipheredKey};
 
     auto maliciousConsensusShare = std::dynamic_pointer_cast<ConsensusAESKeyDecryptionShare>(

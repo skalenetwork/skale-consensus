@@ -52,5 +52,5 @@ ptr<EncryptedAESKey> DecryptedAESKey::generate() {
         byte = dis(gen);
     }
 
-    return make_shared<EncryptedAESKey>(randomKey);
+    return make_shared<EncryptedAESKey>(randomKey, libBLS::TEVersion::V0);
 }

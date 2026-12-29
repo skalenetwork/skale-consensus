@@ -6,7 +6,8 @@ std::vector<uint8_t> BiteCore::encryptData( const libBLS::TEPublicKey& _key,
     const std::vector<uint8_t>& _plainData, const std::optional<std::vector<uint8_t>>& _aadTE ) const {
 
     if (doRealCrypto) {
-        libBLS::EncryptMetaData metaData;
+        // consensus only accepts version 0, see BiteCiphertext
+        libBLS::EncryptMetaData metaData( libBLS::EncryptionVersion::V0 );
         if (_aadTE) {
             metaData.associatedDataTE = *_aadTE;
         }

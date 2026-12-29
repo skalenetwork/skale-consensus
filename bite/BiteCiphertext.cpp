@@ -33,8 +33,13 @@ BiteCiphertext::BiteCiphertext(const std::shared_ptr<std::vector<uint8_t> > &_da
                   to_string(BITE_ENCRYPTED_AES_KEY_LEN) + " bytes, found: " +
                   to_string(encryptedBITEDataBytes->size()));
                   
-    // first byte stands for the number of encrypted AES keys in payload
+    // first byte holds the encryption version and the number of encrypted AES keys in payload.
+    // Only version 0 is accepted, where the byte is just the number of keys. Accepting a newer
+    // version changes which blocks are valid, so it needs a patch timestamp.
     uint8_t numEncryptedAESKeys = encryptedBITEDataBytes->at(0);
+    CHECK_STATE2( numEncryptedAESKeys == 1 || numEncryptedAESKeys == 2,
+                  "Incorrectly formatted BITE data: unsupported ciphertext header " +
+                  to_string(numEncryptedAESKeys));
     // if 2 encrypted AES keys are submitted
     if ( numEncryptedAESKeys == 1 ) {
         // set epochId
@@ -45,7 +50,7 @@ BiteCiphertext::BiteCiphertext(const std::shared_ptr<std::vector<uint8_t> > &_da
         // first byte stands for the number of keys in payload - skip it when parsing manually
         std::copy_n(keyPlusEncryptedData->begin() + KEY_COUNT_BYTE_OFFSET,
                     BITE_ENCRYPTED_AES_KEY_LEN, keyVec.begin());
-        encryptedAESKey = EncryptedAESKey(keyVec);
+        encryptedAESKey = EncryptedAESKey(keyVec, libBLS::TEVersion::V0);
     } else {
         // if encryptedBITEData contains AES key encrypted with 2 BLS keys
         // need to determine which one was used to encrypt the original message based on epochId
@@ -69,7 +74,7 @@ BiteCiphertext::BiteCiphertext(const std::shared_ptr<std::vector<uint8_t> > &_da
         // set encrypted data and AES key
         encryptedBITEData.keepKey( keyIndexToKeep );
         keyPlusEncryptedData = make_shared<vector<uint8_t>>( encryptedBITEData.toBytes() );
-        encryptedAESKey.emplace(EncryptedAESKey(encryptedBITEData.getTargetKey().toBytes()));
+        encryptedAESKey.emplace(encryptedBITEData.getTargetKey().toBytes(), encryptedBITEData.getVersion());
     }
     
     staleEpoch = (uint64_t) _currentEpochId != epoch;

@@ -239,7 +239,8 @@ std::vector<TxCiphertextBatch> scheduleCiphertextParsing(
             for (size_t i = 0; i < count; ++i) {
                 batch.parseFutures.push_back(
                     folly::via(executor, [ciphertexts, i]() {
-                        return libBLS::CipheredKey::fromBytes((*ciphertexts)[i].data());
+                        const auto& key = (*ciphertexts)[i];
+                        return libBLS::CipheredKey::fromBytes(key.data(), key.getVersion());
                     }));
             }
 
@@ -491,7 +492,7 @@ std::shared_ptr<DecryptedAESKeyList> BiteEngine::mergeAESKeys(
             for (auto& ciphertext : *txCiphertexts) {
                 // deserialize - no validation needed
                 (*encryptions)[idx].push_back(
-                    libBLS::CipheredKey::fromBytes(ciphertext.data(), toValidate));
+                    libBLS::CipheredKey::fromBytes(ciphertext.data(), ciphertext.getVersion(), toValidate));
             }
         }
     }

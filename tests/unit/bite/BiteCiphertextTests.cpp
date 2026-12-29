@@ -40,11 +40,13 @@ CATCH_TEST_CASE("BiteCiphertext parses single-key epoched payload", "[bite][ciph
     std::vector<uint8_t> parsedKey(keyArr.begin(), keyArr.end());
     std::vector<uint8_t> expectedKey(keyPlusEncryptedData.begin() + 1, keyPlusEncryptedData.begin() + 1 + BITE_ENCRYPTED_AES_KEY_LEN);
     CATCH_REQUIRE(parsedKey == expectedKey);
+    CATCH_REQUIRE(ct.getEncryptedAESKey().getVersion() == libBLS::TEVersion::V0);
 }
 
 CATCH_TEST_CASE("BiteCiphertext chooses correct key in dual-key payload", "[bite][ciphertext][dual-key]") {
     std::vector<libBLS::TEPublicKey> pubKeys = { libBLS::TEPublicKey::random(), libBLS::TEPublicKey::random() };
-    auto cipher = libBLS::ThresholdEncryption::encrypt(std::vector<uint8_t>(16, 0x11), pubKeys);
+    auto cipher = libBLS::ThresholdEncryption::encrypt(
+        std::vector<uint8_t>(16, 0x11), pubKeys, libBLS::EncryptMetaData(libBLS::EncryptionVersion::V0));
 
     auto baseCipher = cipher.toBytes();
 
@@ -67,6 +69,42 @@ CATCH_TEST_CASE("BiteCiphertext chooses correct key in dual-key payload", "[bite
     auto keyOtherArr = ctOther.getEncryptedAESKey().data();
     std::vector<uint8_t> parsedKeyOther(keyOtherArr.begin(), keyOtherArr.end());
     CATCH_REQUIRE(parsedKeyOther == std::vector<uint8_t>(key1Bytes.begin(), key1Bytes.end()));
+    CATCH_REQUIRE(ctOther.getEncryptedAESKey().getVersion() == libBLS::TEVersion::V0);
+}
+
+CATCH_TEST_CASE("BiteCiphertext accepts only version 0 ciphertexts", "[bite][ciphertext][version]") {
+    const uint64_t epochId = 5;
+    const std::vector<uint8_t> message(16, 0x11);
+    const std::vector<libBLS::TEPublicKey> twoKeys = { libBLS::TEPublicKey::random(), libBLS::TEPublicKey::random() };
+    const std::vector<libBLS::TEPublicKey> oneKey = { twoKeys.at(0) };
+
+    auto parse = [&](const std::vector<uint8_t>& ciphertext, bool isCTXArgument) {
+        auto serialized = std::make_shared<std::vector<uint8_t>>(
+            BiteCodec::encodeEpochedBiteData(ciphertext, epochId));
+        BiteCiphertext parsed(serialized, epochId, isCTXArgument);
+    };
+
+    for (const auto& publicKeys : { oneKey, twoKeys }) {
+        auto v0 = libBLS::ThresholdEncryption::encrypt(
+            message, publicKeys, libBLS::EncryptMetaData(libBLS::EncryptionVersion::V0)).toBytes();
+        auto v1 = libBLS::ThresholdEncryption::encrypt(
+            message, publicKeys, libBLS::EncryptMetaData(libBLS::EncryptionVersion::V1)).toBytes();
+
+        for (bool isCTXArgument : { false, true }) {
+            CATCH_REQUIRE_NOTHROW(parse(v0, isCTXArgument));
+            CATCH_REQUIRE_THROWS(parse(v1, isCTXArgument));
+
+            // every other header is refused too, whatever version it stands for
+            for (int header = 0; header <= 0xFF; ++header) {
+                if (header == 1 || header == 2) {
+                    continue;
+                }
+                auto changed = v0;
+                changed.at(0) = static_cast<uint8_t>(header);
+                CATCH_REQUIRE_THROWS(parse(changed, isCTXArgument));
+            }
+        }
+    }
 }
 
 

@@ -202,7 +202,8 @@ CATCH_TEST_CASE("BiteCodec decryptCiphertext returns original payload using real
     auto keys = generateKeys(1, 1); // util from libBLS
 
     // encrypt data at a lower level and keep both the TE ciphertext object and its bytes
-    libBLS::Ciphertext teCiphertext = libBLS::ThresholdEncryption::encrypt(payload, keys.commonPublic);
+    libBLS::Ciphertext teCiphertext = libBLS::ThresholdEncryption::encrypt(
+        payload, keys.commonPublic, libBLS::EncryptMetaData(libBLS::EncryptionVersion::V0));
     libBLS::CipheredKey cipheredKey = teCiphertext.keys.at(0);
     auto encryptedBytes = teCiphertext.toBytes();
 
@@ -217,11 +218,11 @@ CATCH_TEST_CASE("BiteCodec decryptCiphertext returns original payload using real
 
     // build decrypt set
     libBLS::TEDecryptSet decryptSet(1, 1);
-    decryptSet.addDecryptShare(
+    decryptSet.addValidatedDecryptShare(
         libBLS::ThresholdEncryption::partialDecrypt(cipheredKey, keys.secretKeys[0]));
 
     // combine
-    auto decryptedKey = libBLS::ThresholdEncryption::combineShares( cipheredKey, decryptSet );
+    auto decryptedKey = libBLS::ThresholdEncryption::combineValidatedShares( cipheredKey, decryptSet );
 
     // payload should decrypt correctly
     auto decrypted = BiteCodec::decryptCiphertext(biteCiphertext, decryptedKey, core);
