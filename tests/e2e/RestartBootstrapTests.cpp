@@ -55,6 +55,7 @@ struct BlockSnapshot {
     u256 stateRoot = 0;
 #ifdef BITE
     bool isBite2Enabled = false;
+    size_t ctxCount = 0;
     std::optional< u256 > reencryptionRandom;
 #endif
 };
@@ -137,6 +138,9 @@ public:
             snapshot.proposerIndex = _winningNodeIndex;
             snapshot.txCount = _approvedTransactions.size();
             snapshot.stateRoot = _stateRoot;
+#ifdef BITE
+            snapshot.ctxCount = _approvedTransactions.sizeCTX();
+#endif
             replayedBlocks.push_back( snapshot );
         }
         if ( initialEngine ) {
@@ -260,6 +264,7 @@ void runReplayScenario(
 
 #ifdef BITE
             CATCH_REQUIRE( actual.isBite2Enabled == expected.isBite2Enabled );
+            CATCH_REQUIRE( actual.ctxCount == expected.ctxCount );
             CATCH_REQUIRE( actual.reencryptionRandom == expected.reencryptionRandom );
 #endif
         }
@@ -321,7 +326,8 @@ CATCH_TEST_CASE(
         initialExtFace.configureInitialRun( *initialEngine, bite2PatchTimestamp );
         initialEngine->slowStartBootStrapTest();
 
-        initialExtFace.waitForAtLeast( MAX_PRE_RESTART_BLOCKS, SNAPSHOT_WAIT_TIMEOUT_MS );
+        auto liveBlocks =
+            initialExtFace.waitForAtLeast( MAX_PRE_RESTART_BLOCKS, SNAPSHOT_WAIT_TIMEOUT_MS );
         initialEngine->testExitGracefullyBlocking();
 
         auto lastId = (uint64_t) initialEngine->getLargestCommittedBlockIDInDb();
@@ -335,6 +341,15 @@ CATCH_TEST_CASE(
         }
 #ifdef BITE
         CATCH_REQUIRE( hasBothSidesOfTransition( snapshots ) );
+
+        // a replayed block has to pass the same CTXs to skaled as it did when it was committed
+        CATCH_REQUIRE( liveBlocks.size() == snapshots.size() );
+        for ( size_t i = 0; i < snapshots.size(); ++i ) {
+            CATCH_CAPTURE( i );
+            CATCH_REQUIRE( liveBlocks.at( i ).blockId == snapshots.at( i ).blockId );
+            CATCH_REQUIRE( ( liveBlocks.at( i ).ctxCount > 0 ) == snapshots.at( i ).isBite2Enabled );
+            snapshots.at( i ).ctxCount = liveBlocks.at( i ).ctxCount;
+        }
 #endif
 
         E2EHelper::stopEngineGracefully( initialEngine );

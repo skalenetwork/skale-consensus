@@ -55,6 +55,7 @@ class TestConfig;
 class BlockSigShareDB;
 class DASigShareDB;
 class DAProofDB;
+class TimeStamp;
 
 #ifdef BITE
     class TEDecryptionDB;
@@ -135,6 +136,9 @@ class Node {
     ptr< Schain > sChain = nullptr;
 
     ptr< TestConfig > testConfig = nullptr;
+
+    // returns a zero timestamp if there is no such block or it can not be read
+    TimeStamp readTimeStampFromBlockDB( block_id _blockID );
 
     class Comparator {
     public:

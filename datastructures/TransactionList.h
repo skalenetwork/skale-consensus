@@ -70,12 +70,14 @@ public:
      * TODO - need to refactor this class - maybe we should also serialize the number of CATs, such that
      * we avoid parsing them again here.
      * 
-     * @param biteManager - optional BiteManager pointer, needed to identify CAT transactions.
-     * If none is passed, all transactions are considered regular.
+     * @param biteManager - BiteManager pointer, needed to identify CAT transactions.
+     * If it is null, all transactions are considered regular.
+     * @param _isBite2PatchEnabled - whether BITE2 was enabled for the block of these transactions,
+     * which is not the same as for the current block when an older block is read or replayed.
      */
     ptr< ConsensusExtFace::Transactions > createTransactionVector(
 #ifdef BITE
-        ptr< BiteManager> biteManager = nullptr
+        ptr< BiteManager> biteManager, bool _isBite2PatchEnabled
 #endif
     );
 

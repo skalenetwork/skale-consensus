@@ -360,6 +360,23 @@ uint64_t Node::getIncomingMsgDBSize() const {
 Node::~Node() {}
 
 
+TimeStamp Node::readTimeStampFromBlockDB( block_id _blockID ) {
+    if ( _blockID == 0 )
+        return TimeStamp( 0, 0 );
+
+    try {
+        auto block = getBlockDB()->getBlock( _blockID, getSchain()->getCryptoManager() );
+        CHECK_STATE2( block, "No block in consensus db" );
+        return TimeStamp( block->getTimeStampS(), block->getTimeStampMs() );
+    } catch ( exception& e ) {
+        // do not stop the node here, bootstrap handles blocks that can not be read
+        CONS_LOG( err, "Could not read timestamp of block " << to_string( ( uint64_t ) _blockID ) );
+        SkaleException::logNested( e );
+        return TimeStamp( 0, 0 );
+    }
+}
+
+
 void Node::startServers( ptr< vector< uint8_t > > _startingFromSnapshotWithThisAsLastBlock ) {
     // when starting from a snapshot, the blocksdb is initially empty and
     // skaled will pass to consensus the last committed block coming from the snapshot
@@ -404,11 +421,13 @@ void Node::startServers( ptr< vector< uint8_t > > _startingFromSnapshotWithThisA
 
     CHECK_STATE( !startedServers );
 
-    // temporarily set last committed block id to last block saved in consensus
-    // this is done to filter out old messages until last committed block id is set in
-    // bootstrap all
+    // Temporarily set the last committed block info to the last block saved in consensus, until
+    // bootstrap sets the final one. The id filters out old messages. The timestamp has to match it,
+    // since the node already takes part in consensus and patches are enabled by this timestamp.
     auto lastCommittedBlockIDInConsensus = getBlockDB()->readLastCommittedBlockID();
-    sChain->setLastCommittedBlockId( ( uint64_t ) lastCommittedBlockIDInConsensus );
+    auto lastCommittedTimeStamp = readTimeStampFromBlockDB( lastCommittedBlockIDInConsensus );
+    sChain->initLastCommittedBlockInfo(
+        ( uint64_t ) lastCommittedBlockIDInConsensus, lastCommittedTimeStamp );
 
     CONS_LOG( info, "Starting node" );
 
