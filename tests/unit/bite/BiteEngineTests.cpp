@@ -288,7 +288,8 @@ CATCH_TEST_CASE("BiteEngine parses BITE txs and reports failures", "[bite][engin
         {0xAA, 0xBB, 0xCC}, std::vector<uint8_t>(20, 0x10));
 
     BiteCore core{};
-    auto encryptedData = core.encryptData(libBLS::TEPublicKey::random(), encodedBITEData);
+    auto encryptedData = core.encryptData(
+        libBLS::TEPublicKey::random(), encodedBITEData, libBLS::EncryptionVersion::V0);
 
     tx->to = std::vector<uint8_t>(BITE_ADDRESS_AS_BYTE_ARRAY, BITE_ADDRESS_AS_BYTE_ARRAY + ADDRESS_SIZE);
     // corrupt data

@@ -860,10 +860,11 @@ std::vector<uint8_t> BiteEngine::buildRegularTxData(
     const libBLS::TEPublicKey& key,
     const std::vector<uint8_t>& plainData,
     const std::vector<uint8_t>& to,
-    uint64_t epochId
+    uint64_t epochId,
+    libBLS::EncryptionVersion version
 ) const {
     auto payload = BiteCodec::encodeRegularTxPayload(plainData, to);
-    auto cipher = core.encryptData(key, payload);      // core uses doRealCrypto internally
+    auto cipher = core.encryptData(key, payload, version);      // core uses doRealCrypto internally
     return BiteCodec::encodeEpochedBiteData(cipher, epochId);
 }
 
@@ -871,6 +872,7 @@ std::vector<uint8_t> BiteEngine::buildCTXData(
     const libBLS::TEPublicKey& key,
     size_t numberOfCiphertexts,
     uint64_t epochId,
+    libBLS::EncryptionVersion version,
     const std::optional<AddressBytes>& scAddressAadTE
 ) const {
     std::vector<std::vector<uint8_t>> encryptedSerializedArgs;
@@ -884,7 +886,7 @@ std::vector<uint8_t> BiteEngine::buildCTXData(
 
     for (size_t i = 0; i < numberOfCiphertexts; ++i) {
         std::vector<uint8_t> rndData(numberOfCiphertexts * 10);
-        auto encryptedData = core.encryptData(key, rndData, aadVec);
+        auto encryptedData = core.encryptData(key, rndData, version, aadVec);
 
         encryptedSerializedArgs.push_back(
             BiteCodec::encodeEpochedBiteData(encryptedData, epochId)

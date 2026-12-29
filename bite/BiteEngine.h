@@ -130,7 +130,8 @@ public:
         const libBLS::TEPublicKey& key,
         const std::vector<uint8_t>& plainData,
         const std::vector<uint8_t>& to,
-        uint64_t epochId
+        uint64_t epochId,
+        libBLS::EncryptionVersion version
     ) const;
 
 
@@ -146,6 +147,7 @@ public:
         const libBLS::TEPublicKey& key,
         size_t numberOfCiphertexts,
         uint64_t epochId,
+        libBLS::EncryptionVersion version,
         const std::optional<AddressBytes>& scAddressAadTE = std::nullopt
     ) const;
 

@@ -319,13 +319,14 @@ ptr<AESKeyDecryptionShareSet> BiteManager::createAESDecryptionShareSet(
 
 // =============== Test Encryption Calls =============== //
 
-ptr<vector<uint8_t> > BiteManager::encryptRegularTx(const vector<uint8_t> &_data, const vector<uint8_t> &_to, uint64_t epochId) {
+ptr<vector<uint8_t> > BiteManager::encryptRegularTx(const vector<uint8_t> &_data, const vector<uint8_t> &_to, uint64_t epochId,
+    libBLS::EncryptionVersion _version) {
     if (biteEngine.usingRealCrypto()) {
         auto [primaryKey, secondaryKey] = schain.getCryptoManager()->getSgxBlsPublicKey();
         CHECK_STATE(primaryKey);
         auto blsKey = primaryKey->getPublicKey();
         libBLS::TEPublicKey teKey(blsKey);
-        return std::make_shared<vector<uint8_t>>(biteEngine.buildRegularTxData(teKey, _data, _to, epochId));
+        return std::make_shared<vector<uint8_t>>(biteEngine.buildRegularTxData(teKey, _data, _to, epochId, _version));
     }
 
     // mock path: avoid SGX keys and use mockup encrypt + epoch wrapping
@@ -336,7 +337,8 @@ ptr<vector<uint8_t> > BiteManager::encryptRegularTx(const vector<uint8_t> &_data
 
 }
 
-ptr<vector<uint8_t>> BiteManager::generateEncryptedCTXData(uint64_t epochId, const std::optional<AddressBytes>& scAddressAadTE) {
+ptr<vector<uint8_t>> BiteManager::generateEncryptedCTXData(uint64_t epochId,
+    libBLS::EncryptionVersion _version, const std::optional<AddressBytes>& scAddressAadTE) {
     constexpr size_t numberOfCiphertexts = 2;
 
     if (biteEngine.usingRealCrypto()) {
@@ -344,7 +346,7 @@ ptr<vector<uint8_t>> BiteManager::generateEncryptedCTXData(uint64_t epochId, con
         CHECK_STATE(primaryKey);
         auto blsKey = primaryKey->getPublicKey();
         libBLS::TEPublicKey teKey(blsKey);
-        return std::make_shared<vector<uint8_t>>(biteEngine.buildCTXData(teKey, numberOfCiphertexts, epochId, scAddressAadTE));
+        return std::make_shared<vector<uint8_t>>(biteEngine.buildCTXData(teKey, numberOfCiphertexts, epochId, _version, scAddressAadTE));
     }
 
     // mock path: build ciphertexts using mockup encryption + epoch wrapping

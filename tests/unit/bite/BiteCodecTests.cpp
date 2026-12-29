@@ -175,7 +175,7 @@ CATCH_TEST_CASE("BiteCodec decryptCiphertext returns original payload using mock
     // random pub key
     auto key = libBLS::TEPublicKey::random();
 
-    auto encrypted = core.encryptData(key, payload);
+    auto encrypted = core.encryptData(key, payload, libBLS::EncryptionVersion::V0);
 
     // encode into bite epoched data
     auto biteEpochedData = BiteCodec::encodeEpochedBiteData(encrypted, 0);

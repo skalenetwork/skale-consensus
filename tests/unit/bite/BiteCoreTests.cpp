@@ -13,7 +13,8 @@ CATCH_TEST_CASE("BiteCore mock encryption roundtrips data", "[bite][core]") {
     core.useMockCrypto();
 
     std::vector<uint8_t> message{0x10, 0x20, 0x30};
-    auto ciphertext = core.encryptData(libBLS::TEPublicKey::random(), message);
+    auto ciphertext = core.encryptData(
+        libBLS::TEPublicKey::random(), message, libBLS::EncryptionVersion::V0);
     CATCH_REQUIRE_FALSE(ciphertext.empty());
 
     libBLS::AES256Key aesKey{};
@@ -28,25 +29,29 @@ CATCH_TEST_CASE("BiteCore real encryption produces threshold ciphertext bytes", 
 
     auto keys = generateKeys(1, 1);
 
-    auto ciphertext = core.encryptData(keys.commonPublic, message);
-    CATCH_REQUIRE(ciphertext.size() > message.size());
-    CATCH_REQUIRE(ciphertext[0] == 1);  // number of encrypted keys
+    for (auto version : {libBLS::EncryptionVersion::V0, libBLS::EncryptionVersion::V1}) {
+        CATCH_INFO("encryption version " << static_cast<int>(version));
+        auto ciphertext = core.encryptData(keys.commonPublic, message, version);
+        CATCH_REQUIRE(ciphertext.size() > message.size());
+        // version in the upper 6 bits, number of encrypted keys in the lower 2
+        CATCH_REQUIRE(ciphertext[0] == ((static_cast<uint8_t>(version) << 2) | 1));
 
-    libBLS::Ciphertext teCiphertext =
-        libBLS::Ciphertext::fromBytes(ciphertext, true /* validate */);
-    CATCH_REQUIRE(teCiphertext.keys.size() == 1);
+        libBLS::Ciphertext teCiphertext =
+            libBLS::Ciphertext::fromBytes(ciphertext, true /* validate */);
+        CATCH_REQUIRE(teCiphertext.keys.size() == 1);
 
-    auto share = libBLS::ThresholdEncryption::partialDecrypt(
-        teCiphertext.keys[0], keys.secretKeys[0]);
-    
-    libBLS::TEDecryptSet decryptSet(1, 1);
-    decryptSet.addValidatedDecryptShare(share);
+        auto share = libBLS::ThresholdEncryption::partialDecrypt(
+            teCiphertext.keys[0], keys.secretKeys[0]);
 
-    auto decryptedKey = libBLS::ThresholdEncryption::combineValidatedShares(
-        teCiphertext.keys[0], decryptSet);
+        libBLS::TEDecryptSet decryptSet(1, 1);
+        decryptSet.addValidatedDecryptShare(share);
 
-    auto decrypted = core.decryptData(decryptedKey, ciphertext, true /* validate */);
-    CATCH_REQUIRE(decrypted == message);
+        auto decryptedKey = libBLS::ThresholdEncryption::combineValidatedShares(
+            teCiphertext.keys[0], decryptSet);
+
+        auto decrypted = core.decryptData(decryptedKey, ciphertext, true /* validate */);
+        CATCH_REQUIRE(decrypted == message);
+    }
 }
 
 
@@ -136,7 +141,8 @@ CATCH_TEST_CASE("BiteCore validateCiphertexts with AAD validates correctly", "[b
     std::vector<uint8_t> aad{0xAA, 0xBB, 0xCC, 0xDD};  // SC address as AAD
     
     auto keys = generateKeys(1, 1);
-    auto ciphertextBytes = core.encryptData(keys.commonPublic, message, aad);
+    auto ciphertextBytes = core.encryptData(
+        keys.commonPublic, message, libBLS::EncryptionVersion::V0, aad);
     auto ciphertext = libBLS::Ciphertext::fromBytes(ciphertextBytes, false);
     
     // Validate with correct AAD
@@ -209,10 +215,12 @@ CATCH_TEST_CASE("BiteCore encryptData with AAD produces different ciphertext", "
     auto keys = generateKeys(1, 1);
     
     // Encrypt without AAD
-    auto ciphertextNoAad = core.encryptData(keys.commonPublic, message);
+    auto ciphertextNoAad = core.encryptData(
+        keys.commonPublic, message, libBLS::EncryptionVersion::V0);
     
     // Encrypt with AAD
-    auto ciphertextWithAad = core.encryptData(keys.commonPublic, message, aad);
+    auto ciphertextWithAad = core.encryptData(
+        keys.commonPublic, message, libBLS::EncryptionVersion::V0, aad);
     
     // Both should be non-empty and have same structure
     CATCH_REQUIRE_FALSE(ciphertextNoAad.empty());

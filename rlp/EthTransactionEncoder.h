@@ -3,6 +3,7 @@
 #include <memory>
 #include "EthTransaction.h"
 #include "SkaleCommon.h"
+#include "libBLS/threshold_encryption/EncryptionVersion.h"
 
 class ParsedEthTransaction;
 class BiteManager;
@@ -29,11 +30,13 @@ public:
      * Substitutes the 'to' field with the BITE magic number, and the 'data' field with the encrypted data,
      * all in-place.
      */
-    static void encryptRegularTransaction(std::unique_ptr<EthTransaction>& tx, std::shared_ptr<BiteManager> _biteManager);
+    static void encryptRegularTransaction(std::unique_ptr<EthTransaction>& tx, std::shared_ptr<BiteManager> _biteManager,
+        libBLS::EncryptionVersion _version);
 
 #ifdef BITE
 
-    static void encryptCTXTransaction(std::unique_ptr<EthTransaction>& tx, std::shared_ptr<BiteManager> _biteManager);
+    static void encryptCTXTransaction(std::unique_ptr<EthTransaction>& tx, std::shared_ptr<BiteManager> _biteManager,
+        libBLS::EncryptionVersion _version);
 
     static void encryptEmptyCTXTransaction(std::unique_ptr<EthTransaction>& tx, std::shared_ptr<BiteManager> _biteManager);
 

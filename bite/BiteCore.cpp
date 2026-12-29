@@ -3,11 +3,11 @@
 #include "libBLS/threshold_encryption/threshold_encryption.h"
 
 std::vector<uint8_t> BiteCore::encryptData( const libBLS::TEPublicKey& _key, 
-    const std::vector<uint8_t>& _plainData, const std::optional<std::vector<uint8_t>>& _aadTE ) const {
+    const std::vector<uint8_t>& _plainData, libBLS::EncryptionVersion _version,
+    const std::optional<std::vector<uint8_t>>& _aadTE ) const {
 
     if (doRealCrypto) {
-        // version 0 is accepted by every block, version 1 only after ProtocolHardeningV1Patch
-        libBLS::EncryptMetaData metaData( libBLS::EncryptionVersion::V0 );
+        libBLS::EncryptMetaData metaData( _version );
         if (_aadTE) {
             metaData.associatedDataTE = *_aadTE;
         }
@@ -15,6 +15,7 @@ std::vector<uint8_t> BiteCore::encryptData( const libBLS::TEPublicKey& _key,
         return cipherText.toBytes();
     }
     else {
+        // mock ciphertexts always have a version 0 header
         return libBLS::ThresholdEncryption::mockupEncrypt(_plainData);
     }
 }

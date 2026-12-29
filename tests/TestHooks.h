@@ -126,6 +126,17 @@ using BlockProposalAdmissionHook = HookPoint<
          schain_index proposerIndex,
          bool& retryLater)
 >;
+
+// Encryption versions TestMessageGeneratorAgent uses for the transactions it generates. Mixed
+// alternates between both. Only real crypto (SGX) encrypts: mock ciphertexts are always version 0.
+enum class GeneratedEncryption : uint8_t { V0, V1, Mixed };
+
+// Lets a test choose what the generator of a node sends, version 0 if the hook is not set. The
+// generator ignores ProtocolHardeningV1Patch, so a test can also send version 1 before it.
+struct GeneratedEncryptionTag {};
+using GeneratedEncryptionHook = HookPoint<
+    GeneratedEncryptionTag, void(node_id senderNodeId, GeneratedEncryption& encryption)
+>;
 #endif
 
 }  // namespace TestHooks
