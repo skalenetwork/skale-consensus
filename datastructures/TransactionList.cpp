@@ -167,9 +167,13 @@ ptr< ConsensusExtFace::Transactions > TransactionList::createTransactionVector(
         auto epochId = biteManager->getSchain()->getNode()->getCurrentEpochId();
         bool isBite2PatchEnabled = biteManager->getSchain()->bite2Patch(
                     biteManager->getSchain()->getLastCommittedBlockTimeStamp().getS() );
+        // the block is already committed, so its encryption versions were checked with its proposal.
+        // Here the arguments only tell which transactions are CTXs
+        const bool acceptEncryptionV1 = true;
         for (size_t i = 0; i < transactions->size(); i++) {
             auto tx = transactions->at(i);
-            if (isBite2PatchEnabled && BiteEngine::tryGetEncryptedCTXArgs(tx, epochId)) {
+            if (isBite2PatchEnabled &&
+                BiteEngine::tryGetEncryptedCTXArgs(tx, epochId, acceptEncryptionV1)) {
                 tv->pushBackCTX(*(tx->getData()));
             }
             else {

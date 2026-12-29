@@ -15,6 +15,9 @@
 /// which includes both the key + ciphered data
 const auto BITE_MIN_DATA_LEN = BITE_EPOCH_ID_LEN + ADDRESS_SIZE;
 const auto KEY_COUNT_BYTE_OFFSET = 1;
+/// Header byte: encryption version in the upper 6 bits, number of keys in the lower 2
+const uint8_t VERSION_SHIFT_BITS = 2;
+const uint8_t KEY_COUNT_MASK = 0x03;
 
 
 BiteCiphertext::BiteCiphertext(const std::shared_ptr<std::vector<uint8_t> > &_data, epoch_id _currentEpochId,
@@ -34,12 +37,15 @@ BiteCiphertext::BiteCiphertext(const std::shared_ptr<std::vector<uint8_t> > &_da
                   to_string(encryptedBITEDataBytes->size()));
                   
     // first byte holds the encryption version and the number of encrypted AES keys in payload.
-    // Only version 0 is accepted, where the byte is just the number of keys. Accepting a newer
-    // version changes which blocks are valid, so it needs a patch timestamp.
-    uint8_t numEncryptedAESKeys = encryptedBITEDataBytes->at(0);
-    CHECK_STATE2( numEncryptedAESKeys == 1 || numEncryptedAESKeys == 2,
+    // Whether the version can be used in a block depends on the timestamp of the block, and the
+    // parsed ciphertext is cached and shared between blocks, so BiteEngine checks it on each use.
+    uint8_t header = encryptedBITEDataBytes->at(0);
+    uint8_t rawVersion = header >> VERSION_SHIFT_BITS;
+    uint8_t numEncryptedAESKeys = header & KEY_COUNT_MASK;
+    CHECK_STATE2( rawVersion <= static_cast<uint8_t>(libBLS::TEVersion::V1) &&
+                  (numEncryptedAESKeys == 1 || numEncryptedAESKeys == 2),
                   "Incorrectly formatted BITE data: unsupported ciphertext header " +
-                  to_string(numEncryptedAESKeys));
+                  to_string(header));
     // if 2 encrypted AES keys are submitted
     if ( numEncryptedAESKeys == 1 ) {
         // set epochId
@@ -50,7 +56,7 @@ BiteCiphertext::BiteCiphertext(const std::shared_ptr<std::vector<uint8_t> > &_da
         // first byte stands for the number of keys in payload - skip it when parsing manually
         std::copy_n(keyPlusEncryptedData->begin() + KEY_COUNT_BYTE_OFFSET,
                     BITE_ENCRYPTED_AES_KEY_LEN, keyVec.begin());
-        encryptedAESKey = EncryptedAESKey(keyVec, libBLS::TEVersion::V0);
+        encryptedAESKey = EncryptedAESKey(keyVec, static_cast<libBLS::TEVersion>(rawVersion));
     } else {
         // if encryptedBITEData contains AES key encrypted with 2 BLS keys
         // need to determine which one was used to encrypt the original message based on epochId
@@ -97,6 +103,10 @@ const shared_ptr< EncryptedData >& BiteCiphertext::getKeyPlusEncryptedData() con
 
 uint64_t BiteCiphertext::getEpoch() {
     return epoch;
+}
+
+libBLS::TEVersion BiteCiphertext::getVersion() const {
+    return encryptedAESKey.value().getVersion();
 }
 
 bool BiteCiphertext::isStaleEpoch() const {

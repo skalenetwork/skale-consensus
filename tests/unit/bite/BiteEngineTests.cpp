@@ -104,7 +104,7 @@ ptr<BiteCiphertext> makeInvalidSemanticCiphertext(uint64_t epoch) {
 }
 
 libBLS::Ciphertext getCiphertextFromBITE1Transaction(ptr<Transaction> tx, epoch_id epoch) {
-    auto biteCiphertext = BiteEngine::tryGetEncryptedRegularTxFields(tx, epoch);
+    auto biteCiphertext = BiteEngine::tryGetEncryptedRegularTxFields(tx, epoch, false);
     CATCH_CHECK(biteCiphertext != nullptr);
     return libBLS::Ciphertext::fromBytes(
         *biteCiphertext->getSerializedData(), true /* validate */);
@@ -132,10 +132,10 @@ DecryptedAESKeys getDecryptedAESKeysForTransaction(
     std::vector<ptr<BiteCiphertext>> ciphertexts;
 
     // mimic engine: CAT first (if enabled), otherwise regular BITE1
-    if (auto ctxArgs = BiteEngine::tryGetEncryptedCTXArgs(tx, epoch)) {
+    if (auto ctxArgs = BiteEngine::tryGetEncryptedCTXArgs(tx, epoch, true)) {
         ciphertexts.insert(ciphertexts.end(), ctxArgs->begin(), ctxArgs->end());
     } else
-    if (auto regular = BiteEngine::tryGetEncryptedRegularTxFields(tx, epoch)) {
+    if (auto regular = BiteEngine::tryGetEncryptedRegularTxFields(tx, epoch, true)) {
         ciphertexts.push_back(regular);
     }
 
@@ -238,7 +238,7 @@ CATCH_TEST_CASE("BiteEngine returns cached BITE ciphertext", "[bite][engine]") {
 
     tx->setRegularTxEncryptedData(cached);
 
-    auto parsed = BiteEngine::tryGetEncryptedRegularTxFields(tx, 1);
+    auto parsed = BiteEngine::tryGetEncryptedRegularTxFields(tx, 1, false);
     CATCH_REQUIRE(parsed == cached);
 }
 
@@ -253,11 +253,11 @@ CATCH_TEST_CASE("BiteEngine parses and caches BITE ciphertext from transaction d
         libBLS::TEPublicKey::random()
     );
 
-    auto first = BiteEngine::tryGetEncryptedRegularTxFields(tx, epoch);
+    auto first = BiteEngine::tryGetEncryptedRegularTxFields(tx, epoch, false);
     CATCH_REQUIRE(first);
 
     // second call should return the cached instance
-    auto second = BiteEngine::tryGetEncryptedRegularTxFields(tx, epoch);
+    auto second = BiteEngine::tryGetEncryptedRegularTxFields(tx, epoch, false);
     CATCH_REQUIRE(second == first);
     CATCH_REQUIRE(tx->getRegularTxEncryptedData() == first);
 }
@@ -317,6 +317,98 @@ CATCH_TEST_CASE("BiteEngine parses BITE txs and reports failures", "[bite][engin
     CATCH_REQUIRE(result.txsCiphertexts.totalCiphertextCount() == 2);
     CATCH_REQUIRE(result.failedTransactions.size() == 1);  // one failed
     CATCH_REQUIRE(result.failedTransactions.front() == 2); // idx of the transaction that failed
+}
+
+CATCH_TEST_CASE("BiteEngine accepts encryption version 1 only when the block allows it", "[bite][engine][parse][version]") {
+    const uint64_t epoch = 4;
+    const auto key = libBLS::TEPublicKey::random();
+
+    auto encrypt = [&](libBLS::EncryptionVersion version) {
+        auto payload = BiteCodec::encodeRegularTxPayload({0x01, 0x02}, std::vector<uint8_t>(ADDRESS_SIZE, 0x11));
+        return BiteCodec::encodeEpochedBiteData(
+            libBLS::ThresholdEncryption::encrypt(payload, key, libBLS::EncryptMetaData(version)).toBytes(), epoch);
+    };
+    auto makeTransaction = [](const std::vector<uint8_t>& to, const std::vector<uint8_t>& data) {
+        auto tx = EthTransactionEncoder::generateSampleTx();
+        tx->to = to;
+        tx->data = data;
+        return std::make_shared<Transaction>(EthTransactionEncoder::signAndEncodeTx(tx), false);
+    };
+    const std::vector<uint8_t> biteAddress(BITE_ADDRESS_AS_BYTE_ARRAY, BITE_ADDRESS_AS_BYTE_ARRAY + ADDRESS_SIZE);
+    const std::vector<uint8_t> scAddress(ADDRESS_SIZE, 0x42);
+
+    const auto v0 = encrypt(libBLS::EncryptionVersion::V0);
+    const auto v1 = encrypt(libBLS::EncryptionVersion::V1);
+
+    auto makeList = [&](const std::vector<uint8_t>& ctxArg, const std::vector<uint8_t>& regularData) {
+        // version 0 comes first, so every argument of the CTX has to be checked
+        auto txVec = std::make_shared<std::vector<ptr<Transaction>>>();
+        txVec->push_back(makeTransaction(scAddress, BiteCodec::encodeCTXData({v0, ctxArg}, {})));
+        txVec->push_back(makeTransaction(biteAddress, regularData));
+        return TransactionList(txVec);
+    };
+    auto countFailed = [&](const TransactionList& txList, bool acceptEncryptionV1) {
+        BiteRuntimeContext ctx{epoch, nullptr, true, acceptEncryptionV1};
+        return BiteEngine::parseAndCacheBITETransactions(txList, ctx).failedTransactions.size();
+    };
+
+    // version 0 is accepted by every block
+    auto v0List = makeList(v0, v0);
+    CATCH_REQUIRE(countFailed(v0List, false) == 0);
+    CATCH_REQUIRE(countFailed(v0List, true) == 0);
+
+    // the same transactions are used again and again, so the later answers come from the cache
+    auto v1List = makeList(v1, v1);
+    CATCH_REQUIRE(countFailed(v1List, false) == 2);
+    CATCH_REQUIRE(countFailed(v1List, true) == 0);
+    CATCH_REQUIRE(countFailed(v1List, false) == 2);
+}
+
+CATCH_TEST_CASE("BiteManager accepts encryption version 1 by the timestamp of the block itself", "[bite][manager][version]") {
+    ConsensusEngine engine(0, 100000000);
+    std::shared_ptr<Schain> chain;
+    std::shared_ptr<Node> node;
+    auto cryptoManager = createTestCryptoManager(chain, node, engine);
+    auto biteManager = createRealCryptoTestBiteManager(chain, 1, 1);
+
+    // the chain has no committed block, so its last committed timestamp stays below the patch
+    const uint64_t patchTimestamp = MODERN_TIME + 1000;
+    ConsensusEngineTestAccess::setProtocolHardeningV1PatchTimestamp(*chain, patchTimestamp);
+
+    const epoch_id epoch = node->getCurrentEpochId();
+    const std::vector<uint8_t> plainData{0x0A, 0x0B, 0x0C};
+    auto keySet = generateKeys(1, 1);
+    auto payload = BiteCodec::encodeRegularTxPayload(plainData, std::vector<uint8_t>(ADDRESS_SIZE, 0x33));
+
+    auto ethTx = EthTransactionEncoder::generateSampleTx();
+    ethTx->to = std::vector<uint8_t>(BITE_ADDRESS_AS_BYTE_ARRAY, BITE_ADDRESS_AS_BYTE_ARRAY + ADDRESS_SIZE);
+    ethTx->data = BiteCodec::encodeEpochedBiteData(
+        libBLS::ThresholdEncryption::encrypt(payload, keySet.commonPublic,
+            libBLS::EncryptMetaData(libBLS::EncryptionVersion::V1)).toBytes(),
+        (uint64_t) epoch);
+    auto tx = std::make_shared<Transaction>(EthTransactionEncoder::signAndEncodeTx(ethTx), false);
+    auto txList = std::make_shared<TransactionList>(std::make_shared<std::vector<ptr<Transaction>>>(1, tx));
+
+    // proposals: the same transaction goes to blocks on both sides of the activation
+    auto propose = [&](uint64_t timeStamp) {
+        return MyBlockProposal::createMyProposal(*chain, block_id(1), epoch, chain->getSchainIndex(),
+            txList, u256(0x1234), timeStamp, 1, cryptoManager);
+    };
+    CATCH_REQUIRE_THROWS(propose(patchTimestamp - 1));
+    CATCH_REQUIRE(propose(patchTimestamp)->getTransactionCiphertexts()->totalCiphertextCount() == 1);
+    CATCH_REQUIRE_THROWS(propose(patchTimestamp - 1));
+
+    // committed blocks
+    DecryptedAESKeyList aesKeys;
+    aesKeys.addKeys(0, getDecryptedAESKeysForTransaction(tx, keySet, 1, 1, epoch));
+    auto decrypt = [&](uint64_t timeStamp) {
+        return biteManager->verifyAndDecryptTransactionList(*txList, aesKeys, epoch, true, timeStamp).regularTxsMap;
+    };
+    CATCH_REQUIRE(decrypt(patchTimestamp - 1)->empty());
+    auto decrypted = decrypt(patchTimestamp);
+    CATCH_REQUIRE(decrypted->size() == 1);
+    CATCH_REQUIRE(decrypted->at(0).has_value());
+    CATCH_REQUIRE(decrypted->at(0)->data == plainData);
 }
 
 CATCH_TEST_CASE("BiteEngine parse fails on epoch mismatch, when tx uses single ciphertext", "[bite][engine][parse][epoch]") {
@@ -923,19 +1015,24 @@ CATCH_TEST_CASE("BiteEngine mergeAESKeys returns keys that decrypt the ciphertex
         std::vector<uint8_t>(16, 0x11), std::vector<uint8_t>(40, 0x22), std::vector<uint8_t>(64, 0x33)};
 
     auto encrypt = [&](const std::vector<uint8_t>& message, const std::vector<libBLS::TEPublicKey>& publicKeys,
-                       uint64_t encryptedForEpoch) {
+                       uint64_t encryptedForEpoch, libBLS::EncryptionVersion version) {
         auto encrypted = libBLS::ThresholdEncryption::encrypt(
-            message, publicKeys, libBLS::EncryptMetaData(libBLS::EncryptionVersion::V0));
+            message, publicKeys, libBLS::EncryptMetaData(version));
         auto serialized = std::make_shared<std::vector<uint8_t>>(
             BiteCodec::encodeEpochedBiteData(encrypted.toBytes(), encryptedForEpoch));
         return std::make_shared<BiteCiphertext>(serialized, epoch);
     };
 
-    // one key, then two keys where the first or the second one is for the current committee
-    std::vector<ptr<BiteCiphertext>> ciphertexts = {
-        encrypt(messages[0], {keySet.commonPublic}, epoch),
-        encrypt(messages[1], {keySet.commonPublic, otherKeySet.commonPublic}, epoch),
-        encrypt(messages[2], {otherKeySet.commonPublic, keySet.commonPublic}, epoch - 1)};
+    // for each version: one key, then two keys where the first or the second one is for the
+    // current committee
+    std::vector<ptr<BiteCiphertext>> ciphertexts;
+    for (auto version : {libBLS::EncryptionVersion::V0, libBLS::EncryptionVersion::V1}) {
+        ciphertexts.push_back(encrypt(messages[0], {keySet.commonPublic}, epoch, version));
+        ciphertexts.push_back(
+            encrypt(messages[1], {keySet.commonPublic, otherKeySet.commonPublic}, epoch, version));
+        ciphertexts.push_back(
+            encrypt(messages[2], {otherKeySet.commonPublic, keySet.commonPublic}, epoch - 1, version));
+    }
 
     TransactionCiphertextsMap txCiphertexts;
     for (size_t i = 0; i < ciphertexts.size(); ++i) {
@@ -956,7 +1053,8 @@ CATCH_TEST_CASE("BiteEngine mergeAESKeys returns keys that decrypt the ciphertex
         auto keys = aesKeys->getKeys(i);
         CATCH_REQUIRE(keys);
         CATCH_REQUIRE(keys->size() == 1);
-        CATCH_REQUIRE(BiteCodec::decryptCiphertext(*ciphertexts[i], keys->at(0).getAesKey(), core) == messages[i]);
+        CATCH_REQUIRE(BiteCodec::decryptCiphertext(*ciphertexts[i], keys->at(0).getAesKey(), core) ==
+            messages[i % messages.size()]);
     }
 }
 
@@ -1302,7 +1400,7 @@ CATCH_TEST_CASE("BiteEngine tryGetEncryptedCTXArgs caches SC address as AAD", "[
     );
     
     // First call should parse and cache
-    auto args = BiteEngine::tryGetEncryptedCTXArgs(catTx, epoch);
+    auto args = BiteEngine::tryGetEncryptedCTXArgs(catTx, epoch, false);
     CATCH_REQUIRE(args != nullptr);
     CATCH_REQUIRE(!args->empty());
     

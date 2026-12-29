@@ -88,7 +88,7 @@ public:
 
     [[nodiscard]] DecryptedTransactions verifyAndDecryptTransactionList(
         const TransactionList &_transactionList, const DecryptedAESKeyList &_aesKeys,
-        epoch_id _epochId, bool _isBite2PatchEnabledForBlock
+        epoch_id _epochId, bool _isBite2PatchEnabledForBlock, uint64_t _blockTimeStampS
     );
 
 

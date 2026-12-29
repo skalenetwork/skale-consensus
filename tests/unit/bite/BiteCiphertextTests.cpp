@@ -72,7 +72,7 @@ CATCH_TEST_CASE("BiteCiphertext chooses correct key in dual-key payload", "[bite
     CATCH_REQUIRE(ctOther.getEncryptedAESKey().getVersion() == libBLS::TEVersion::V0);
 }
 
-CATCH_TEST_CASE("BiteCiphertext accepts only version 0 ciphertexts", "[bite][ciphertext][version]") {
+CATCH_TEST_CASE("BiteCiphertext accepts only known ciphertext headers", "[bite][ciphertext][version]") {
     const uint64_t epochId = 5;
     const std::vector<uint8_t> message(16, 0x11);
     const std::vector<libBLS::TEPublicKey> twoKeys = { libBLS::TEPublicKey::random(), libBLS::TEPublicKey::random() };
@@ -81,7 +81,7 @@ CATCH_TEST_CASE("BiteCiphertext accepts only version 0 ciphertexts", "[bite][cip
     auto parse = [&](const std::vector<uint8_t>& ciphertext, bool isCTXArgument) {
         auto serialized = std::make_shared<std::vector<uint8_t>>(
             BiteCodec::encodeEpochedBiteData(ciphertext, epochId));
-        BiteCiphertext parsed(serialized, epochId, isCTXArgument);
+        return BiteCiphertext(serialized, epochId, isCTXArgument).getVersion();
     };
 
     for (const auto& publicKeys : { oneKey, twoKeys }) {
@@ -91,12 +91,12 @@ CATCH_TEST_CASE("BiteCiphertext accepts only version 0 ciphertexts", "[bite][cip
             message, publicKeys, libBLS::EncryptMetaData(libBLS::EncryptionVersion::V1)).toBytes();
 
         for (bool isCTXArgument : { false, true }) {
-            CATCH_REQUIRE_NOTHROW(parse(v0, isCTXArgument));
-            CATCH_REQUIRE_THROWS(parse(v1, isCTXArgument));
+            CATCH_REQUIRE(parse(v0, isCTXArgument) == libBLS::TEVersion::V0);
+            CATCH_REQUIRE(parse(v1, isCTXArgument) == libBLS::TEVersion::V1);
 
-            // every other header is refused too, whatever version it stands for
+            // every other header is refused, whatever version it stands for
             for (int header = 0; header <= 0xFF; ++header) {
-                if (header == 1 || header == 2) {
+                if (header == 1 || header == 2 || header == 5 || header == 6) {
                     continue;
                 }
                 auto changed = v0;

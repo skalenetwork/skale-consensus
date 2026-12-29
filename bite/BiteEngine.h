@@ -30,6 +30,8 @@ struct BiteRuntimeContext {
     epoch_id currentEpoch{0};
     std::shared_ptr<folly::CPUThreadPoolExecutor> threadPoolExecutor{nullptr};
     bool isBite2PatchEnabled{false};
+    // ProtocolHardeningV1Patch, by the timestamp of the block the transactions belong to
+    bool acceptEncryptionV1{false};
 };
 
 class BiteEngine {
@@ -118,9 +120,11 @@ public:
     /**
      * @brief Tries to parse the encrypted regular transaction fields from the given Transaction.
      * Caches the parsed BiteCiphertext in the Transaction object if successful.
+     * Throws if the ciphertext uses encryption version 1 and _acceptEncryptionV1 is false. This is
+     * checked for cached ciphertexts too, since a transaction can be used in several proposals.
      */
     static ptr<BiteCiphertext> tryGetEncryptedRegularTxFields(
-                const ptr<Transaction> &_transaction, epoch_id _currentEpochId);
+                const ptr<Transaction> &_transaction, epoch_id _currentEpochId, bool _acceptEncryptionV1);
 
     std::vector<uint8_t> buildRegularTxData(
         const libBLS::TEPublicKey& key,
@@ -130,8 +134,9 @@ public:
     ) const;
 
 
+    // Same rule for _acceptEncryptionV1 as in tryGetEncryptedRegularTxFields, for every argument
     static ptr<std::vector<ptr<BiteCiphertext>>> tryGetEncryptedCTXArgs(
-            const ptr<Transaction>& _transaction, epoch_id _currentEpochId );
+            const ptr<Transaction>& _transaction, epoch_id _currentEpochId, bool _acceptEncryptionV1 );
 
     // First argument encrypted for another epoch, nullptr if there is none. A CTX with such an
     // argument keeps its place in the block, gets no decryption shares and is passed on as not decrypted.

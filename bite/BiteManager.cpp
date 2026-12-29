@@ -59,6 +59,7 @@ void BiteManager::parseBITETransactions(
     BiteRuntimeContext runtimeCtx {
         .currentEpoch = _proposal->getEpochID()
         , .isBite2PatchEnabled = schain.bite2Patch( schain.getLastCommittedBlockTimeStamp().getS() )
+        , .acceptEncryptionV1 = schain.protocolHardeningV1Patch( _proposal->getTimeStampS() )
     };
 
     auto result = BiteEngine::parseAndCacheBITETransactions(*_proposal->getTransactionList(), 
@@ -220,7 +221,8 @@ DecryptedTransactions BiteManager::verifyAndDecryptTransactionList(
         const TransactionList &_transactionList,
         const DecryptedAESKeyList &_aesKeys,
         epoch_id _epochId,
-        bool _isBite2PatchEnabledForBlock
+        bool _isBite2PatchEnabledForBlock,
+        uint64_t _blockTimeStampS
     ) {
 
     MONITOR(__CLASS_NAME__, __FUNCTION__);
@@ -228,7 +230,8 @@ DecryptedTransactions BiteManager::verifyAndDecryptTransactionList(
     BiteRuntimeContext runtimeCtx {
         .currentEpoch = _epochId,
         .threadPoolExecutor = threadPoolExecutor, 
-        .isBite2PatchEnabled = _isBite2PatchEnabledForBlock
+        .isBite2PatchEnabled = _isBite2PatchEnabledForBlock,
+        .acceptEncryptionV1 = schain.protocolHardeningV1Patch( _blockTimeStampS )
     };
 
     return biteEngine.decryptTransactionsListInParallel(
