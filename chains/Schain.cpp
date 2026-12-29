@@ -1010,7 +1010,8 @@ void Schain::pushBlockToExtFace(const ptr<CommittedBlock> &_block) {
 
         auto tv = _block->getTransactionList()->createTransactionVector(
 #ifdef BITE
-            biteManager
+            // a block has a reencryption signature if and only if BITE2 was enabled for it
+            biteManager, _block->getReencryptionThresholdSig().has_value()
 #endif
         );
 
