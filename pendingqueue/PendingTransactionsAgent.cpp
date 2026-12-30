@@ -68,7 +68,7 @@ ptr<BlockProposal> PendingTransactionsAgent::buildBlockProposal(
     usleep(getNode()->getMinBlockIntervalMs() * 1000);
     MICROPROFILE_LEAVE();
 
-    auto result = createTransactionsListForProposal(_isCalledAfterCatchup);
+    auto result = createTransactionsListForProposal(_previousBlockTimeStamp, _isCalledAfterCatchup);
     transactionListReceivedTimeMs = Time::getCurrentTimeMs();
     auto transactions = result.first;
     CHECK_STATE(transactions);
@@ -102,7 +102,8 @@ ptr<BlockProposal> PendingTransactionsAgent::buildBlockProposal(
 }
 
 pair<ptr<vector<ptr<Transaction> > >, u256>
-PendingTransactionsAgent::createTransactionsListForProposal(bool _isCalledAfterCatchup) {
+PendingTransactionsAgent::createTransactionsListForProposal(
+    [[maybe_unused]] const TimeStamp& _previousBlockTimeStamp, bool _isCalledAfterCatchup) {
     MONITOR2(__CLASS_NAME__, __FUNCTION__, getSchain()->getMaxExternalBlockProcessingTime())
 
     size_t needMax;
@@ -199,6 +200,9 @@ PendingTransactionsAgent::createTransactionsListForProposal(bool _isCalledAfterC
 
 #ifdef BITE
     auto currentEpoch = sChain->getNode()->getCurrentEpochId();
+    // the proposal gets its timestamp later, and it is never lower than the previous one: what is
+    // accepted here is accepted in the proposal too
+    bool acceptEncryptionV1 = sChain->protocolHardeningV1Patch(_previousBlockTimeStamp.getS());
 #endif
 
     for (size_t i = 0; i < transactions.size(); i++) {
@@ -209,7 +213,7 @@ PendingTransactionsAgent::createTransactionsListForProposal(bool _isCalledAfterC
 #ifdef BITE
         try {
             if (transactions.isMarkedAsCtx(i)) {
-                auto ctxArgs = BiteEngine::tryGetEncryptedCTXArgs(pt, currentEpoch);
+                auto ctxArgs = BiteEngine::tryGetEncryptedCTXArgs(pt, currentEpoch, acceptEncryptionV1);
                 if (!ctxArgs) {
                     CONS_LOG(err, "Found regular transaction marked as CTX. Skipping it from my proposal.");
                     continue;
@@ -219,7 +223,7 @@ PendingTransactionsAgent::createTransactionsListForProposal(bool _isCalledAfterC
             {
                 // only used for validation purposes
                 // If BITE2, only do this validation for non-CTXs
-                BiteEngine::tryGetEncryptedRegularTxFields(pt, currentEpoch);
+                BiteEngine::tryGetEncryptedRegularTxFields(pt, currentEpoch, acceptEncryptionV1);
             }
 
             result->push_back(pt);

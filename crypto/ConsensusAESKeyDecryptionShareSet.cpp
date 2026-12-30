@@ -58,9 +58,10 @@ ptr< DecryptedAESKeys > ConsensusAESKeyDecryptionShareSet::verifyAndMergeAESKeys
     bool validateCiphertext = false;
     auto decryptedKeys = make_shared< DecryptedAESKeys >();
     for ( size_t i = 0; i < _encryptedAESKeys.size(); i++ ) {
-        auto cipheredKey = libBLS::CipheredKey::fromBytes( _encryptedAESKeys.at(i).data(), validateCiphertext );
+        const auto& encryptedKey = _encryptedAESKeys.at(i);
+        auto cipheredKey = libBLS::CipheredKey::fromBytes( encryptedKey.data(), encryptedKey.getVersion(), validateCiphertext );
         // Checks if decryption set can be merged & merges if so
-        libBLS::AES256Key aesKey = libBLS::ThresholdEncryption::combineShares( cipheredKey, decryptionSets.at(i) );
+        libBLS::AES256Key aesKey = libBLS::ThresholdEncryption::combineValidatedShares( cipheredKey, decryptionSets.at(i) );
         decryptedKeys->push_back( DecryptedAESKey( aesKey ) );
     }
 
@@ -87,7 +88,7 @@ bool ConsensusAESKeyDecryptionShareSet::addDecryptionSharesFromSameDecryptor(
         CHECK_STATE( ds );
 
         try {
-            decryptionSets.at(i).addDecryptShare( *ds->getTEDecryptionShare() );
+            decryptionSets.at(i).addValidatedDecryptShare( *ds->getTEDecryptionShare() );
         }
         catch ( const std::exception& e ) {
             CONS_LOG( warn, 

@@ -155,7 +155,7 @@ ptr<CommittedBlock> BiteCommittedBlockSerializer::deserialize(const ptr<vector<u
 
     auto decryptedTransactionDataFields = _biteManager->verifyAndDecryptTransactionList(
         *transactionList, *decryptedAesKeyList, blockHeader->getEpochID()
-        , isBite2PatchEnabledForBlock
+        , isBite2PatchEnabledForBlock, blockHeader->getTimeStamp()
     );
     
     ptr<CommittedBlock> block = nullptr;

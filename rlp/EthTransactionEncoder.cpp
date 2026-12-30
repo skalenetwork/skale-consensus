@@ -115,9 +115,10 @@ std::unique_ptr<EthTransaction> EthTransactionEncoder::generateSampleTx() {
 }
 
 
-void EthTransactionEncoder::encryptRegularTransaction(std::unique_ptr<EthTransaction>& tx, std::shared_ptr<BiteManager> _biteManager) {
+void EthTransactionEncoder::encryptRegularTransaction(std::unique_ptr<EthTransaction>& tx, std::shared_ptr<BiteManager> _biteManager,
+    libBLS::EncryptionVersion _version) {
     uint64_t epochId = 0;
-    auto encryptedKeyPlusData = _biteManager->encryptRegularTx(tx->data, tx->to, epochId);
+    auto encryptedKeyPlusData = _biteManager->encryptRegularTx(tx->data, tx->to, epochId, _version);
     // set data
     tx->data = *encryptedKeyPlusData;
     // set to field with BITE magic number
@@ -129,7 +130,8 @@ void EthTransactionEncoder::encryptRegularTransaction(std::unique_ptr<EthTransac
 
 #ifdef BITE
 
-void EthTransactionEncoder::encryptCTXTransaction(std::unique_ptr<EthTransaction>& tx, std::shared_ptr<BiteManager> _biteManager) {
+void EthTransactionEncoder::encryptCTXTransaction(std::unique_ptr<EthTransaction>& tx, std::shared_ptr<BiteManager> _biteManager,
+    libBLS::EncryptionVersion _version) {
     uint64_t epochId = 0;
     
     std::optional<AddressBytes> scAddressAadTE = std::nullopt;
@@ -139,7 +141,7 @@ void EthTransactionEncoder::encryptCTXTransaction(std::unique_ptr<EthTransaction
         scAddressAadTE = addr;
     }
 
-    auto catData = _biteManager->generateEncryptedCTXData(epochId, scAddressAadTE);
+    auto catData = _biteManager->generateEncryptedCTXData(epochId, _version, scAddressAadTE);
     tx->data = *catData;
 }
 

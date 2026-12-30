@@ -37,6 +37,7 @@ public:
     [[nodiscard]] const std::shared_ptr< EncryptedData >& getKeyPlusEncryptedData() const;
     [[nodiscard]] uint64_t getEpoch();
     [[nodiscard]] bool isStaleEpoch() const;
+    [[nodiscard]] libBLS::TEVersion getVersion() const;
     [[nodiscard]] std::shared_ptr< std::vector< uint8_t > >& getSerializedData();
 
 };

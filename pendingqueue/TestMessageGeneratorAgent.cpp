@@ -35,7 +35,9 @@
 #include "oracle/OracleRequestSpec.h"
 #endif
 #ifdef BITE
+#include "node/Node.h"
 #include "rlp/EthTransactionEncoder.h"
+#include "tests/TestHooks.h"
 #endif
 #include "utils/Time.h"
 #include "pendingqueue/TestMessageGeneratorAgent.h"
@@ -171,19 +173,35 @@ ConsensusExtFace::Transactions TestMessageGeneratorAgent::pendingTransactionsBIT
     static size_t txIdxInPrecomputedBatchRegular = 0;
     static size_t txIdxInPrecomputedBatchCTX     = 0;
 
-    // pool of regular txs: BITE-encrypted and unencrypted, interleaved by proportion
-    static ConsensusExtFace::Transactions onlyRegularTxs;
-    // pool of CTX txs: non-empty and empty CTXs, scattered throughout the pool
-    static ConsensusExtFace::Transactions onlyCTXs;
-    static std::once_flag initFlag;
+    struct TxPools {
+        // pool of regular txs: BITE-encrypted and unencrypted, interleaved by proportion
+        ConsensusExtFace::Transactions onlyRegularTxs;
+        // pool of CTX txs: non-empty and empty CTXs, scattered throughout the pool
+        ConsensusExtFace::Transactions onlyCTXs;
+        std::once_flag initFlag;
+    };
+
+    // one pair of pools per GeneratedEncryption value, each built when first used
+    static std::array<TxPools, 3> poolsByEncryption;
+
+    auto encryption = TestHooks::GeneratedEncryption::V0;
+    TestHooks::GeneratedEncryptionHook::fire( sChain->getNode()->getNodeID(), encryption );
+    auto& pools = poolsByEncryption.at( static_cast<size_t>( encryption ) );
+
+    // encryption version of the _index-th encrypted transaction in a pool
+    auto versionOf = [encryption]( size_t _index ) {
+        const bool isV1 = encryption == TestHooks::GeneratedEncryption::V1 ||
+                          ( encryption == TestHooks::GeneratedEncryption::Mixed && _index % 2 == 1 );
+        return isV1 ? libBLS::EncryptionVersion::V1 : libBLS::EncryptionVersion::V0;
+    };
 
     // Target proportions per block
     static double CTXsProportion       = 0.2;
     static double BITEProportion        = 0.5;
     static double UnencryptedProportion = 1 - CTXsProportion - BITEProportion;
 
-    // Build both pools once at startup (includes encrypting transactions).
-    std::call_once(initFlag, [this] () {
+    // Build both pools once (includes encrypting transactions).
+    std::call_once(pools.initFlag, [this, &pools, &versionOf] () {
         ConsensusExtFace::Transactions tmpOnlyRegularTxs;
         ConsensusExtFace::Transactions tmponlyCTXs;
 
@@ -195,7 +213,8 @@ ConsensusExtFace::Transactions TestMessageGeneratorAgent::pendingTransactionsBIT
             auto tx = EthTransactionEncoder::generateSampleTx();
             bool isBITE = ( biteBuilt * UnencryptedProportion <= unencBuilt * BITEProportion );
             if ( isBITE ) {
-                EthTransactionEncoder::encryptRegularTransaction( tx, sChain->getBiteManager() );
+                EthTransactionEncoder::encryptRegularTransaction(
+                    tx, sChain->getBiteManager(), versionOf( biteBuilt ) );
                 biteBuilt++;
             } else {
                 unencBuilt++;
@@ -203,7 +222,7 @@ ConsensusExtFace::Transactions TestMessageGeneratorAgent::pendingTransactionsBIT
             auto signedTx = EthTransactionEncoder::signAndEncodeTx( tx );
             tmpOnlyRegularTxs.emplaceBackRegular( std::move(*signedTx) );
         }
-        onlyRegularTxs = std::move(tmpOnlyRegularTxs);
+        pools.onlyRegularTxs = std::move(tmpOnlyRegularTxs);
 
         // Build the CTX pool with ~10% empty CTXs scattered evenly throughout.
         for ( uint64_t i = 0; i < numTotalCTXTxs; i++ ) {
@@ -212,12 +231,13 @@ ConsensusExtFace::Transactions TestMessageGeneratorAgent::pendingTransactionsBIT
                 // empty CTX: no encrypted arguments
                 EthTransactionEncoder::encryptEmptyCTXTransaction( tx, sChain->getBiteManager() );
             } else {
-                EthTransactionEncoder::encryptCTXTransaction( tx, sChain->getBiteManager() );
+                EthTransactionEncoder::encryptCTXTransaction(
+                    tx, sChain->getBiteManager(), versionOf( i ) );
             }
             auto signedTx = EthTransactionEncoder::signAndEncodeTx( tx );
             tmponlyCTXs.emplaceBackCTX( std::move(*signedTx) );
         }
-        onlyCTXs = std::move(tmponlyCTXs);
+        pools.onlyCTXs = std::move(tmponlyCTXs);
     });
 
     ConsensusExtFace::Transactions selectedTxs;
@@ -237,14 +257,14 @@ ConsensusExtFace::Transactions TestMessageGeneratorAgent::pendingTransactionsBIT
     size_t ctxIdx = txIdxInPrecomputedBatchCTX;
     for ( size_t i = 0; i < numCTXs; i++ ) {
         ctxIdx = (ctxIdx + 1) % numTotalCTXTxs;
-        selectedTxs.emplaceBackCTX( onlyCTXs.at(ctxIdx) );
+        selectedTxs.emplaceBackCTX( pools.onlyCTXs.at(ctxIdx) );
     }
     txIdxInPrecomputedBatchCTX = ctxIdx;
 
     size_t regularIdx = txIdxInPrecomputedBatchRegular;
     for ( size_t i = 0; i < numRegularTxs; i++ ) {
         regularIdx = (regularIdx + 1) % numTotalRegularTxs;
-        selectedTxs.emplaceBackRegular( onlyRegularTxs.at(regularIdx) );
+        selectedTxs.emplaceBackRegular( pools.onlyRegularTxs.at(regularIdx) );
     }
     txIdxInPrecomputedBatchRegular = regularIdx;
 

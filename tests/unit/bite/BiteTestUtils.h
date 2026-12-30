@@ -47,7 +47,8 @@ inline std::vector<uint8_t> buildBITE1EncryptedData(
     
     auto payload = BiteCodec::encodeRegularTxPayload(plainData, toAddress);
 
-    auto ciphertext = libBLS::ThresholdEncryption::encrypt(payload, tePublicKey);
+    auto ciphertext = libBLS::ThresholdEncryption::encrypt(
+        payload, tePublicKey, libBLS::EncryptMetaData(libBLS::EncryptionVersion::V0));
     return ciphertext.toBytes();
 }
 
@@ -96,7 +97,8 @@ inline std::shared_ptr<Transaction> buildBite2Transaction(
     serializedEncryptedArgs.reserve(encryptedArgsPlaintext.size());
 
     for (const auto& arg : encryptedArgsPlaintext) {
-        auto ciphertext = libBLS::ThresholdEncryption::encrypt(arg, tePublicKey);
+        auto ciphertext = libBLS::ThresholdEncryption::encrypt(
+            arg, tePublicKey, libBLS::EncryptMetaData(libBLS::EncryptionVersion::V0));
         auto epochedData = BiteCodec::encodeEpochedBiteData(
             ciphertext.toBytes(), epoch
         );
@@ -134,7 +136,8 @@ inline std::shared_ptr<Transaction> buildBite2TransactionWithScAddress(
     serializedEncryptedArgs.reserve(encryptedArgsPlaintext.size());
 
     for (const auto& arg : encryptedArgsPlaintext) {
-        auto ciphertext = libBLS::ThresholdEncryption::encrypt(arg, tePublicKey);
+        auto ciphertext = libBLS::ThresholdEncryption::encrypt(
+            arg, tePublicKey, libBLS::EncryptMetaData(libBLS::EncryptionVersion::V0));
         auto epochedData = BiteCodec::encodeEpochedBiteData(
             ciphertext.toBytes(), epoch
         );

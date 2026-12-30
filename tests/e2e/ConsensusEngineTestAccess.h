@@ -143,6 +143,10 @@ public:
         return it->second;
     }
 
+    static void setProtocolHardeningV1PatchTimestamp( Schain& schain, uint64_t timestamp ) {
+        schain.protocolHardeningV1PatchTimestamp = timestamp;
+    }
+
     static void setDbDir( ConsensusEngine& e, const std::string& dir ) {
         e.dbDir = dir;
     }

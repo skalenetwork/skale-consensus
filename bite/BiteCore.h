@@ -28,7 +28,8 @@ public:
     };
 
     std::vector<uint8_t> encryptData( const libBLS::TEPublicKey& _key, 
-        const std::vector<uint8_t>& _plainData, const std::optional<std::vector<uint8_t>>& _aadTE = std::nullopt ) const;
+        const std::vector<uint8_t>& _plainData, libBLS::EncryptionVersion _version,
+        const std::optional<std::vector<uint8_t>>& _aadTE = std::nullopt ) const;
     
     std::vector<uint8_t> decryptData( const libBLS::AES256Key& _aesKey, 
         std::vector<uint8_t>& _cipherData, bool validate = true ) const;

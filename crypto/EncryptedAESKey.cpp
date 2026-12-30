@@ -7,8 +7,9 @@
 #include "EncryptedAESKey.h"
 
 
-EncryptedAESKey::EncryptedAESKey(std::array<std::uint8_t, BITE_ENCRYPTED_AES_KEY_LEN> _key)
-    : regularTxKey(_key) {
+EncryptedAESKey::EncryptedAESKey(std::array<std::uint8_t, BITE_ENCRYPTED_AES_KEY_LEN> _key,
+                                 libBLS::TEVersion _version)
+    : regularTxKey(_key), version(_version) {
 }
 
 

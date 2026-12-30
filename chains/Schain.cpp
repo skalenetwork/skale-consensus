@@ -1752,7 +1752,7 @@ void Schain::finalizeDecidedAndSignedBlockInThread(block_id _blockId, schain_ind
         bool isBite2PatchEnabledForBlock = bite2Patch( getLastCommittedBlockTimeStamp().getS() );
         auto decryptedTransactions = getBiteManager()->verifyAndDecryptTransactionList(
             *transactions, (*keys), proposal->getEpochID()
-            , isBite2PatchEnabledForBlock 
+            , isBite2PatchEnabledForBlock, proposal->getTimeStampS()
         );
 #endif // BITE
 
