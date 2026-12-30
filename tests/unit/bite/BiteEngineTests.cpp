@@ -405,7 +405,7 @@ CATCH_TEST_CASE("BiteManager accepts encryption version 1 by the timestamp of th
     auto decrypt = [&](uint64_t timeStamp) {
         return biteManager->verifyAndDecryptTransactionList(*txList, aesKeys, epoch, true, timeStamp).regularTxsMap;
     };
-    CATCH_REQUIRE(decrypt(patchTimestamp - 1)->empty());
+    CATCH_REQUIRE_THROWS(decrypt(patchTimestamp - 1));
     auto decrypted = decrypt(patchTimestamp);
     CATCH_REQUIRE(decrypted->size() == 1);
     CATCH_REQUIRE(decrypted->at(0).has_value());
