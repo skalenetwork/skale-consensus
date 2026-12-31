@@ -3,6 +3,7 @@
 #include "node/ConsensusEngine.h"
 #include "chains/Schain.h"
 #include "db/BlockDB.h"
+#include "blockfinalize/client/BlockFinalizeDownloader.h"
 #include "blockproposal/pusher/BlockProposalClientAgent.h"
 #include "datastructures/BlockProposal.h"
 #include "monitoring/TimeoutAgent.h"
@@ -171,6 +172,18 @@ public:
         CHECK_STATE( schain );
         CHECK_STATE( schain->timeoutAgent );
         schain->timeoutAgent->forceEarlyTimeout();
+    }
+
+    // Block download threads use their node, so they have to end before the engine destroys it.
+    static void exitAndJoinBlockDownloadThreads( ConsensusEngine& e ) {
+        e.testExitGracefullyBlocking();
+        for ( const auto& item : e.nodes ) {
+            auto downloader = item.second->getSchain()->downloaderAgent;
+            if ( downloader ) {
+                downloader->requestStop();
+                downloader->joinAllThreads();
+            }
+        }
     }
 
 #ifdef BITE
