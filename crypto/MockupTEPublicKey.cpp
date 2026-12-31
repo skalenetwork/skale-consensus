@@ -31,6 +31,6 @@ ptr<EncryptedAESKey> MockupTEPublicKey::encryptAESKey(ptr<DecryptedAESKey>& _dec
         encryptedKeyBytes.begin() + 1 + BITE_AES_KEY_LEN
     );
 
-    return std::make_shared<EncryptedAESKey>(encryptedKeyBytes);
+    return std::make_shared<EncryptedAESKey>(encryptedKeyBytes, libBLS::TEVersion::V0);
 }
 #endif // BITE

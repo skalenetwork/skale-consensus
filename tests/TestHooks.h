@@ -86,6 +86,24 @@ using TCPAcceptErrorHook = HookPoint<
     TCPAcceptErrorTag, void(const TCPServerSocket& listener, int& error)
 >;
 
+// Lets a test replace the block signature share string just before the receiver stores it.
+// offchainDomain is true for the domain-separated (reencryption) signature shares.
+struct BlockSigShareStoreTag {};
+using BlockSigShareStoreHook = HookPoint<
+    BlockSigShareStoreTag,
+    void(node_id receiverNodeId,
+         schain_index signerIndex,
+         bool offchainDomain,
+         std::string& shareString)
+>;
+
+// Suppress catchup while a test verifies that a block finalized locally.
+struct BlockCatchupResponseTag {};
+using BlockCatchupResponseHook = HookPoint<
+    BlockCatchupResponseTag,
+    void(node_id senderNodeId, node_id receiverNodeId, block_id afterBlockId, bool& suppress)
+>;
+
 #ifdef BITE
 // Block finalization response hook: mutate shares or ask the client to retry.
 struct BlockFinalizeResponseTag {};
@@ -98,13 +116,6 @@ using BlockFinalizeResponseHook = HookPoint<
          bool& retryLater)
 >;
 
-// Suppress catchup while a test verifies that a block finalized locally.
-struct BlockCatchupResponseTag {};
-using BlockCatchupResponseHook = HookPoint<
-    BlockCatchupResponseTag,
-    void(node_id senderNodeId, node_id receiverNodeId, block_id afterBlockId, bool& suppress)
->;
-
 // Ask a proposal sender to retry before the receiver records the proposal hash.
 struct BlockProposalAdmissionTag {};
 using BlockProposalAdmissionHook = HookPoint<
@@ -114,6 +125,17 @@ using BlockProposalAdmissionHook = HookPoint<
          block_id blockId,
          schain_index proposerIndex,
          bool& retryLater)
+>;
+
+// Encryption versions TestMessageGeneratorAgent uses for the transactions it generates. Mixed
+// alternates between both. Only real crypto (SGX) encrypts: mock ciphertexts are always version 0.
+enum class GeneratedEncryption : uint8_t { V0, V1, Mixed };
+
+// Lets a test choose what the generator of a node sends, version 0 if the hook is not set. The
+// generator ignores ProtocolHardeningV1Patch, so a test can also send version 1 before it.
+struct GeneratedEncryptionTag {};
+using GeneratedEncryptionHook = HookPoint<
+    GeneratedEncryptionTag, void(node_id senderNodeId, GeneratedEncryption& encryption)
 >;
 #endif
 

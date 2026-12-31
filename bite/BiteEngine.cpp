@@ -25,13 +25,24 @@
 #include "libBLS/threshold_encryption/ThresholdEncryption.h"
 
 
+namespace {
+
+// Not part of parsing: the result is cached in the transaction, the answer depends on the block
+void checkEncryptionVersion(const BiteCiphertext& _ciphertext, bool _acceptEncryptionV1) {
+    CHECK_STATE2(_ciphertext.getVersion() == libBLS::TEVersion::V0 || _acceptEncryptionV1,
+        "BITE data uses an encryption version that is not enabled yet");
+}
+
+}  // namespace
+
 ptr<BiteCiphertext> BiteEngine::tryGetEncryptedRegularTxFields(
-            const ptr<Transaction> &_transaction, epoch_id _currentEpochId) {
+            const ptr<Transaction> &_transaction, epoch_id _currentEpochId, bool _acceptEncryptionV1) {
     CHECK_STATE(_transaction);
 
     auto encryptedRegularTxData = _transaction->getRegularTxEncryptedData();
 
     if (encryptedRegularTxData) {
+        checkEncryptionVersion(*encryptedRegularTxData, _acceptEncryptionV1);
         return encryptedRegularTxData;
     }
     // if not set bite data already - try parse it
@@ -48,11 +59,15 @@ ptr<BiteCiphertext> BiteEngine::tryGetEncryptedRegularTxFields(
         _transaction->setRegularTxEncryptedData(biteCiphertext); // cache it
     }
 
+    if (biteCiphertext) {
+        checkEncryptionVersion(*biteCiphertext, _acceptEncryptionV1);
+    }
+
     return biteCiphertext;
 }
 
 ptr<std::vector<ptr<BiteCiphertext>>> BiteEngine::tryGetEncryptedCTXArgs(
-            const ptr<Transaction>& _transaction, epoch_id _currentEpochId ) {
+            const ptr<Transaction>& _transaction, epoch_id _currentEpochId, bool _acceptEncryptionV1 ) {
     CHECK_STATE(_transaction);
 
     auto encryptedCTXArgs = _transaction->getCTXEncryptedArgs();
@@ -88,6 +103,13 @@ ptr<std::vector<ptr<BiteCiphertext>>> BiteEngine::tryGetEncryptedCTXArgs(
             scAddressAadTE = _transaction->getScAddressAadTE();
         }
     }
+
+    if (encryptedCTXArgs) {
+        for (const auto& arg : *encryptedCTXArgs) {
+            CHECK_STATE(arg);
+            checkEncryptionVersion(*arg, _acceptEncryptionV1);
+        }
+    }
     return encryptedCTXArgs;
 }
 
@@ -115,7 +137,8 @@ BiteEngine::ParseResult BiteEngine::parseAndCacheBITETransactions(
         for (size_t i = 0 ; i < transactions->size(); i++) {
             try {
                 auto tx = transactions->at(i);
-                auto ctxArgs = BiteEngine::tryGetEncryptedCTXArgs(tx, runtimeContext.currentEpoch);
+                auto ctxArgs = BiteEngine::tryGetEncryptedCTXArgs(
+                    tx, runtimeContext.currentEpoch, runtimeContext.acceptEncryptionV1);
 
                 // Should only ever happen if CTX is submitted in last block of rotation R and
                 // included in first block of rotation R+1 for DKG scheme that does not preserve
@@ -157,7 +180,8 @@ BiteEngine::ParseResult BiteEngine::parseAndCacheBITETransactions(
                 continue;
             }
             auto tx = transactions->at(i);
-            auto ciphertext = BiteEngine::tryGetEncryptedRegularTxFields(tx, runtimeContext.currentEpoch);
+            auto ciphertext = BiteEngine::tryGetEncryptedRegularTxFields(
+                tx, runtimeContext.currentEpoch, runtimeContext.acceptEncryptionV1);
             if (ciphertext) {
                 auto txCiphertexts = make_shared<TransactionCiphertexts>(ciphertext);
                 result.txsCiphertexts.emplace(i, txCiphertexts);
@@ -239,7 +263,8 @@ std::vector<TxCiphertextBatch> scheduleCiphertextParsing(
             for (size_t i = 0; i < count; ++i) {
                 batch.parseFutures.push_back(
                     folly::via(executor, [ciphertexts, i]() {
-                        return libBLS::CipheredKey::fromBytes((*ciphertexts)[i].data());
+                        const auto& key = (*ciphertexts)[i];
+                        return libBLS::CipheredKey::fromBytes(key.data(), key.getVersion());
                     }));
             }
 
@@ -491,7 +516,7 @@ std::shared_ptr<DecryptedAESKeyList> BiteEngine::mergeAESKeys(
             for (auto& ciphertext : *txCiphertexts) {
                 // deserialize - no validation needed
                 (*encryptions)[idx].push_back(
-                    libBLS::CipheredKey::fromBytes(ciphertext.data(), toValidate));
+                    libBLS::CipheredKey::fromBytes(ciphertext.data(), ciphertext.getVersion(), toValidate));
             }
         }
     }
@@ -690,7 +715,8 @@ DecryptedTransactions BiteEngine::decryptTransactionsListInParallel(
                 if (!allCTXsParsed) {
                     ptr< std::vector<ptr<BiteCiphertext> > > encryptedArgs;
                     try {
-                        encryptedArgs = tryGetEncryptedCTXArgs(tx, runtimeContext.currentEpoch);
+                        encryptedArgs = tryGetEncryptedCTXArgs(
+                            tx, runtimeContext.currentEpoch, runtimeContext.acceptEncryptionV1);
                     } catch (const std::exception& e) {
                         CONS_LOG(warn, fmt::format("Could not try to parse as CTX encrypted transaction during decryption: {}: {}", txIdx, e.what()));
                     }
@@ -762,7 +788,8 @@ DecryptedTransactions BiteEngine::decryptTransactionsListInParallel(
             // ---------- Regular BITE1-style encryption ----------
             ptr<BiteCiphertext> bite;
             try {
-                bite = tryGetEncryptedRegularTxFields(tx, runtimeContext.currentEpoch);
+                bite = tryGetEncryptedRegularTxFields(
+                    tx, runtimeContext.currentEpoch, runtimeContext.acceptEncryptionV1);
             } catch (const std::exception& e) {
                 CONS_LOG(warn, fmt::format("Could not try to parse as regular encrypted transaction during decryption: {}: {}", txIdx, e.what()));
             }
@@ -833,10 +860,11 @@ std::vector<uint8_t> BiteEngine::buildRegularTxData(
     const libBLS::TEPublicKey& key,
     const std::vector<uint8_t>& plainData,
     const std::vector<uint8_t>& to,
-    uint64_t epochId
+    uint64_t epochId,
+    libBLS::EncryptionVersion version
 ) const {
     auto payload = BiteCodec::encodeRegularTxPayload(plainData, to);
-    auto cipher = core.encryptData(key, payload);      // core uses doRealCrypto internally
+    auto cipher = core.encryptData(key, payload, version);      // core uses doRealCrypto internally
     return BiteCodec::encodeEpochedBiteData(cipher, epochId);
 }
 
@@ -844,6 +872,7 @@ std::vector<uint8_t> BiteEngine::buildCTXData(
     const libBLS::TEPublicKey& key,
     size_t numberOfCiphertexts,
     uint64_t epochId,
+    libBLS::EncryptionVersion version,
     const std::optional<AddressBytes>& scAddressAadTE
 ) const {
     std::vector<std::vector<uint8_t>> encryptedSerializedArgs;
@@ -857,7 +886,7 @@ std::vector<uint8_t> BiteEngine::buildCTXData(
 
     for (size_t i = 0; i < numberOfCiphertexts; ++i) {
         std::vector<uint8_t> rndData(numberOfCiphertexts * 10);
-        auto encryptedData = core.encryptData(key, rndData, aadVec);
+        auto encryptedData = core.encryptData(key, rndData, version, aadVec);
 
         encryptedSerializedArgs.push_back(
             BiteCodec::encodeEpochedBiteData(encryptedData, epochId)

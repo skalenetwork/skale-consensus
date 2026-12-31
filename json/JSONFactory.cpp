@@ -516,13 +516,13 @@ JSONFactory::parseTestKeyNamesFromJson( const string& _sgxServerURL, const fs_pa
 
         auto& pubKey = blsPublicKeysMap.at( i + 1 );
 
-        CHECK_STATE( pubKey.VerifySigWithHelper(
+        CHECK_STATE( pubKey.VerifySig(
             hash.getHash(), sig , _requiredNodes, _totalNodes ) );
     }
 
     libBLS::BLSSignature commonSig = sigShareSet.merge();
 
-    CHECK_STATE( blsPublicKey->VerifySigWithHelper( hash.getHash(), commonSig ) );
+    CHECK_STATE( blsPublicKey->VerifySig( hash.getHash(), commonSig ) );
 
     CONS_LOG( info, "Verified a sample sig" );
 

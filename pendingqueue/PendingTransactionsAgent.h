@@ -87,7 +87,7 @@ private:
     transaction_count transactionCounter = 0;
 
     pair< ptr< vector< ptr< Transaction > > >, u256 > createTransactionsListForProposal(
-        bool _isCalledAfterCatchup );
+        const TimeStamp& _previousBlockTimeStamp, bool _isCalledAfterCatchup );
 
     uint64_t transactionListWaitTime = 0;
 

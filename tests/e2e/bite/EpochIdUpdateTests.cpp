@@ -35,6 +35,7 @@
 
 #include <atomic>
 #include <functional>
+#include <memory>
 
 namespace EpochIdUpdateTests {
 
@@ -111,18 +112,17 @@ using namespace EpochIdUpdateTests;
 
 CATCH_TEST_CASE( "epoch id passed by the host after startup reaches every node",
     "[epoch][end-to-end][db][bite]" ) {
-    ConsensusEngine* testEngine = nullptr;
+    // The engine calls into extFace until it stops, so extFace is declared first and is
+    // destroyed after the engine.
     EpochUpdatingExtFace extFace;
+    std::unique_ptr< ConsensusEngine > testEngine;
 
     try {
         E2EHelper::configureTestEnvironment( true, copyConfigForMockup( "test/fournodes" ) );
 
-        E2EHelper::startEngine( testEngine, 0,
-            {
-                { "bite2PatchTimestamp", 0 },
-            },
-            &extFace );
-        extFace.setEngine( testEngine );
+        testEngine = E2EHelper::startEngine(
+            { .patchTimestamps = { { "bite2PatchTimestamp", 0 } }, .extFace = &extFace } );
+        extFace.setEngine( testEngine.get() );
         extFace.setBoundaryTimestampS( Time::getCurrentTimeSec() + BOUNDARY_DELAY_S );
 
         auto nodeIds = testEngine->getNodeIDs();
@@ -155,12 +155,10 @@ CATCH_TEST_CASE( "epoch id passed by the host after startup reaches every node",
         }
 
         extFace.setEngine( nullptr );
-        E2EHelper::stopEngineGracefully( testEngine );
+        testEngine.reset();
     } catch ( ... ) {
         extFace.setEngine( nullptr );
-        if ( testEngine ) {
-            E2EHelper::stopEngineGracefully( testEngine );
-        }
+        testEngine.reset();
         throw;
     }
 }

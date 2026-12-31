@@ -3,10 +3,14 @@
 #include "node/ConsensusEngine.h"
 #include "chains/Schain.h"
 #include "db/BlockDB.h"
+#include "blockfinalize/client/BlockFinalizeDownloader.h"
 #include "blockproposal/pusher/BlockProposalClientAgent.h"
 #include "datastructures/BlockProposal.h"
 #include "monitoring/TimeoutAgent.h"
+#include <algorithm>
 #include <initializer_list>
+#include <limits>
+#include <vector>
 #ifdef BITE
 #include "db/TEDecryptionDB.h"
 #endif
@@ -97,6 +101,17 @@ public:
         return true;
     }
 
+    // Highest block that every node of the engine has committed.
+    static uint64_t getLastBlockCommittedByAll( const ConsensusEngine& e ) {
+        CHECK_STATE( !e.nodes.empty() );
+        uint64_t result = std::numeric_limits< uint64_t >::max();
+        for ( const auto& item : e.nodes ) {
+            result = std::min( result,
+                static_cast< uint64_t >( getCurrentLastCommittedBlockIDForNode( e, item.first ) ) );
+        }
+        return result;
+    }
+
     static block_id getCurrentLastCommittedBlockID( const ConsensusEngine& e ) {
         return getCurrentLastCommittedBlockIDForNode( e, getFirstNodeId( e ) );
     }
@@ -115,11 +130,22 @@ public:
         return getCurrentLastCommittedBlockTimeStampForNode( e, getFirstNodeId( e ) );
     }
 
+    static std::vector< node_id > getNodeIds( const ConsensusEngine& e ) {
+        std::vector< node_id > ids;
+        for ( const auto& item : e.nodes )
+            ids.push_back( item.first );
+        return ids;
+    }
+
     static ptr< Node > getNode( const ConsensusEngine& e, node_id node ) {
         auto it = e.nodes.find( node );
         CHECK_STATE2( it != e.nodes.end(), "Node with id " + to_string( node ) + " not found" );
         CHECK_STATE( it->second );
         return it->second;
+    }
+
+    static void setProtocolHardeningV1PatchTimestamp( Schain& schain, uint64_t timestamp ) {
+        schain.protocolHardeningV1PatchTimestamp = timestamp;
     }
 
     static void setDbDir( ConsensusEngine& e, const std::string& dir ) {
@@ -146,6 +172,18 @@ public:
         CHECK_STATE( schain );
         CHECK_STATE( schain->timeoutAgent );
         schain->timeoutAgent->forceEarlyTimeout();
+    }
+
+    // Block download threads use their node, so they have to end before the engine destroys it.
+    static void exitAndJoinBlockDownloadThreads( ConsensusEngine& e ) {
+        e.testExitGracefullyBlocking();
+        for ( const auto& item : e.nodes ) {
+            auto downloader = item.second->getSchain()->downloaderAgent;
+            if ( downloader ) {
+                downloader->requestStop();
+                downloader->joinAllThreads();
+            }
+        }
     }
 
 #ifdef BITE

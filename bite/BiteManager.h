@@ -88,7 +88,7 @@ public:
 
     [[nodiscard]] DecryptedTransactions verifyAndDecryptTransactionList(
         const TransactionList &_transactionList, const DecryptedAESKeyList &_aesKeys,
-        epoch_id _epochId, bool _isBite2PatchEnabledForBlock
+        epoch_id _epochId, bool _isBite2PatchEnabledForBlock, uint64_t _blockTimeStampS
     );
 
 
@@ -143,12 +143,15 @@ public:
      * @brief Encrypts regular transaction data and to address using BITE1 scheme.
      * @param _data - data field of the transaction
      * @param _to - to address of the transaction
+     * @param _version - encryption version (real crypto only)
      */
     [[nodiscard]] ptr<vector<uint8_t> > encryptRegularTx(const vector<uint8_t> &_data,
-                                                                  const vector<uint8_t> &_to, uint64_t epochId);
+                                                                  const vector<uint8_t> &_to, uint64_t epochId,
+                                                                  libBLS::EncryptionVersion _version);
 
     /**
      * @brief Encrypts CTX function arguments using BITE2 scheme.
+     * @param _version - encryption version of every argument (real crypto only)
      * @param _scAddressAadTE - Smart contract address used as AAD for TE validation (real crypto only)
      * @param _data - Returned data follows the format:
      * [
@@ -159,7 +162,8 @@ public:
      *      ),
      * ]
      */
-    [[nodiscard]] ptr<vector<uint8_t> > generateEncryptedCTXData(uint64_t epochId, const std::optional<AddressBytes>& scAddressAadTE = std::nullopt);
+    [[nodiscard]] ptr<vector<uint8_t> > generateEncryptedCTXData(uint64_t epochId,
+        libBLS::EncryptionVersion _version, const std::optional<AddressBytes>& scAddressAadTE = std::nullopt);
 
     /**
      * @brief Generates a CTX transaction with no encrypted arguments (empty ciphertexts).
